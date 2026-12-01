@@ -134,7 +134,10 @@ final class MediaImporter
         try {
             $destinationFolder->newFile($sourceName, $stream);
         } finally {
-            fclose($stream);
+            // Nextcloud 35 may close the stream during newFile().
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
         }
 
         if ($removeSource) {

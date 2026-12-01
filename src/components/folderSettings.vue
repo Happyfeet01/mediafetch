@@ -21,6 +21,7 @@ const APP_ID = "mediafetch";
 
 export default {
   name: "folderSettings",
+  emits: ["selected"],
   computed: {
     title() {
       return t(APP_ID, "Set Download Folder");
@@ -44,6 +45,7 @@ export default {
         .setHandler((data) => {
           if (data.status) {
             element.setAttribute("data-path", path);
+            this.$emit("selected", path);
             helper.info(t(APP_ID, "Download folder updated to {path}", { path }));
           } else if (data.error) {
             helper.error(data.error);

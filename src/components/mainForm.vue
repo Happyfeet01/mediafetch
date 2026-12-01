@@ -1,5 +1,6 @@
 <template>
   <form class="main-form" id="nc-vue-unified-form" :action="path">
+    <input type="hidden" id="target" :value="dlPath" />
     <div class="downloader-ip">
       <button type="button" :disabled="ipLoading" @click="checkIp">
         {{ ipLoading ? tr('Checking IP…') : tr('Check downloader IP') }}
@@ -30,7 +31,7 @@
       <div class="download-input-container" v-if="inputType === 'download'">
         <textInput :placeholder="placeholder" :dataType="downloadType"></textInput>
         <div class="download-folder-row">
-          <folderSettings :path="dlPath"></folderSettings>
+          <folderSettings :path="dlPath" @selected="dlPath = $event"></folderSettings>
         </div>
         <div v-if="downloadType === 'ytdl'" class="download-preset-row">
           <label for="select-value-preset">{{ tr('Download preset') }}</label>

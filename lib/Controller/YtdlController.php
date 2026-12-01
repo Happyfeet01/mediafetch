@@ -141,6 +141,16 @@ class YtdlController extends Controller
 
         $url = trim($url);
 
+        $targetParam = $this->request->getParam('target');
+        if ($targetParam === null) {
+            $targetPath = Helper::getDownloadDir();
+        } else {
+            $targetPath = $this->normalizeDownloadTarget($targetParam);
+            if ($targetPath === null) {
+                return new JSONResponse(['error' => 'Invalid download folder.'], 400);
+            }
+        }
+
         // Old saved settings may predate save-time validation. Catch malformed
         // --parse-metadata before spawning yt-dlp so users get actionable
         // feedback instead of a long raw command-line usage error.
@@ -186,10 +196,33 @@ class YtdlController extends Controller
             return new JSONResponse($this->downloadUrlSite($url));
         }
 
-        return new JSONResponse($this->executeYtdlDownload($yt, $url));
+        return new JSONResponse($this->executeYtdlDownload($yt, $url, $targetPath));
     }
 
-    private function executeYtdlDownload(Ytdl $yt, string $url): array
+    private function normalizeDownloadTarget($target): ?string
+    {
+        if (!is_string($target)) {
+            return null;
+        }
+
+        $target = trim($target);
+        if ($target === '' || $target[0] !== '/' || str_contains($target, "\0")) {
+            return null;
+        }
+
+        $parts = preg_split('#[/\\\\]+#', $target);
+        if ($parts === false || in_array('..', $parts, true) || in_array('.', $parts, true)) {
+            return null;
+        }
+
+        $target = str_replace('\\', '/', $target);
+        $target = (string) preg_replace('#/+#', '/', $target);
+        $target = rtrim($target, '/');
+
+        return $target === '' ? '/' : $target;
+    }
+
+    private function executeYtdlDownload(Ytdl $yt, string $url, string $targetPath): array
     {
         try {
             $workspace = $this->mediaImporter->createWorkspace($this->uid);
@@ -198,7 +231,6 @@ class YtdlController extends Controller
             return ['error' => 'MediaFetch could not create a private download workspace.'];
         }
 
-        $targetPath = Helper::getDownloadDir();
         $directImported = [];
         $directImportFailed = false;
 
@@ -384,7 +416,7 @@ class YtdlController extends Controller
             }
         }
 
-        return new JSONResponse($this->executeYtdlDownload($this->ytdl, (string) $data['link']));
+        return new JSONResponse($this->executeYtdlDownload($this->ytdl, (string) $data['link'], Helper::getDownloadDir()));
     }
 
     private function _download($url, $filename = null)
