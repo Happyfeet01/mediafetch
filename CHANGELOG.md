@@ -4,6 +4,12 @@ All notable changes to MediaFetch will be documented in this file.
 
 ## [Unreleased]
 
+## [2.0.6]
+
+### Added
+
+- Optional yt-dlp chapter splitting, including one audio file per chapter, with a toggle in the graphical yt-dlp assistant.
+
 ## [2.0.5]
 
 - Automate Nextcloud app signing and archive verification before publishing GitHub releases.

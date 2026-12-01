@@ -6,6 +6,7 @@ const managedYtdlOptions = [
   'embed-thumbnail', 'no-embed-thumbnail', 'write-subs', 'no-write-subs',
   'write-auto-subs', 'no-write-auto-subs', 'embed-subs', 'no-embed-subs',
   'sub-langs', 'limit-rate', 'retries', 'output', 'parse-metadata',
+  'split-chapters', 'no-split-chapters',
 ]
 
 export default managedYtdlOptions

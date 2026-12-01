@@ -44,6 +44,9 @@ jobs:
       - name: Test yt-dlp download profiles and optional arguments
         run: php tests/yt-dlp-presets.php
 
+      - name: Test yt-dlp chapter splitting
+        run: php tests/chapter-splitting.php
+
       - name: Test Academic Torrents and Internet Archive providers
         run: php tests/search-providers.php
 

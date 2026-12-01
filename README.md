@@ -10,6 +10,7 @@ It continues the NCDownloader / Net loader codebase with support for current Nex
 - BitTorrent and magnet downloads through aria2
 - Media downloads through yt-dlp
 - yt-dlp playlist handling with per-item import into Nextcloud after post-processing
+- Optional yt-dlp chapter splitting, including one audio file per chapter
 - Live download status for active yt-dlp and aria2 jobs
 - Complete and failed download history
 - Cancel actions for active yt-dlp and aria2 downloads
@@ -190,6 +191,10 @@ An empty section is valid. Users only need to add entries when they intentionall
 A graphical assistant offers common video/audio format choices, MP3 conversion, available metadata and thumbnail embedding, subtitles, playlists, speed limits and filename templates. The original advanced options editor is now tucked into an expandable section on the personal settings page, and options already represented by the graphical assistant are not duplicated there. Saving advanced-only parameters preserves the graphical settings. The graphical assistant saves the same personal configuration as the advanced editor; it is not a separate downloader, and these are not per-job profiles.
 
 The settings page uses responsive fields on mobile devices. The main download form now offers per-download presets instead of an extension override; choose **My personal settings** to use your saved configuration without changing it.
+
+### Chapter splitting
+
+Chapter splitting is optional. Enable **Split media into chapters** in Personal Settings → yt-dlp configuration assistant, or add `split-chapters` in the advanced editor. Split files are imported into the chosen Nextcloud folder. The source must provide chapter metadata, for example YouTube chapters or timestamped description chapters. With music/audio extraction the intermediate unsplit file is removed by default; video downloads keep the unsplit video together with the chapter files. For frame-accurate cuts, also enable `force-keyframes-at-cuts` in the advanced options; this re-encodes around chapter boundaries and is slower.
 
 ### Per-download presets
 

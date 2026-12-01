@@ -53,6 +53,7 @@ class Ytdl
         'ignore-dynamic-mpd', 'hls-split-discontinuity',
         'no-hls-split-discontinuity',
     ];
+    private const CHAPTER_OUTPUT_TEMPLATE = '%(title).48s - %(section_number)03d %(section_title).96s.%(ext)s';
     private $downloadDir;
     private $timeout = 60 * 60 * 10;
     private $outTpl = "%(title).32s.%(ext)s";
@@ -228,6 +229,7 @@ class Ytdl
         $this->helper = YtdHelper::create();
         $this->downloadDir = $this->downloadDir ?: $this->defaultDir;
         $this->setOption("--output", $this->downloadDir . "/" . $this->outTpl);
+        $this->configureChapterOutput();
         $this->configureAfterMoveTracking();
         $this->setUrl($url);
         $this->prependOption($this->bin);
@@ -300,6 +302,26 @@ class Ytdl
         if ($this->helper) {
             $this->helper->updateAllStatus(Helper::STATUS['ERROR'], true);
         }
+    }
+
+    private function configureChapterOutput(): void
+    {
+        $split = false;
+        foreach ($this->options as $option) {
+            if ($option === '--split-chapters') {
+                $split = true;
+            } elseif ($option === '--no-split-chapters') {
+                $split = false;
+            }
+        }
+
+        if (!$split || !$this->downloadDir) {
+            return;
+        }
+
+        // yt-dlp writes split files with a separate chapter: output template.
+        $this->addOption('--output');
+        $this->addOption('chapter:' . $this->downloadDir . '/' . self::CHAPTER_OUTPUT_TEMPLATE);
     }
 
     private function configureAfterMoveTracking(): void

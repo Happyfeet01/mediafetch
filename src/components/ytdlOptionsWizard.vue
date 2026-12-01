@@ -81,6 +81,12 @@
         </label>
       </fieldset>
 
+      <fieldset>
+        <legend>{{ tr('Chapter splitting') }}</legend>
+        <label><input v-model="splitChapters" type="checkbox" /> {{ tr('Split media into chapters') }}</label>
+        <span class="mediafetch-builder-help">{{ tr('Only works when the source provides chapter metadata, for example YouTube chapters or timestamped description chapters.') }}</span>
+      </fieldset>
+
       <div class="mediafetch-builder-grid">
         <label>
           {{ tr('Speed limit (optional)') }}
@@ -148,6 +154,7 @@ export default {
       writeSubs: false,
       writeAutoSubs: false,
       embedSubs: false,
+      splitChapters: false,
       subtitleLanguages: '',
       limitRate: '',
       retries: '',
@@ -180,6 +187,7 @@ export default {
       if (this.writeSubs) options['write-subs'] = ''
       if (this.writeAutoSubs) options['write-auto-subs'] = ''
       if (this.embedSubs) options['embed-subs'] = ''
+      if (this.splitChapters) options['split-chapters'] = ''
       if (this.subtitleLanguages) options['sub-langs'] = this.subtitleLanguages
       if (this.limitRate) options['limit-rate'] = this.limitRate
       if (this.retries !== '') options.retries = String(this.retries)
@@ -226,6 +234,7 @@ export default {
       this.writeSubs = has(values, 'write-subs')
       this.writeAutoSubs = has(values, 'write-auto-subs')
       this.embedSubs = has(values, 'embed-subs')
+      this.splitChapters = has(values, 'split-chapters')
       this.subtitleLanguages = values['sub-langs'] || ''
       this.limitRate = values['limit-rate'] || ''
       this.retries = values.retries === undefined ? '' : String(values.retries)
