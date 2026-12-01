@@ -1,0 +1,425 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\NCDownloader\Ytdl;
+
+use OCP\IConfig;
+
+/**
+ * Built-in download profiles with per-user overrides stored in app config.
+ *
+ * Profiles only produce allowlisted yt-dlp options. The controller applies the
+ * returned options to Ytdl and keeps the chapter template/subfolder separate.
+ */
+final class DownloadProfiles
+{
+    private const SETTING_KEY = 'ncd_download_profiles';
+    private const DEFAULT_CHAPTER_TEMPLATE = '%(section_number)03d - %(section_title).96s.%(ext)s';
+    private const VIDEO_QUALITIES = ['best', '2160', '1080', '720', '480'];
+    private const VIDEO_FORMATS = ['mp4', 'mkv', 'webm'];
+    private const AUDIO_FORMATS = ['mp3', 'm4a', 'opus', 'flac', 'best'];
+    private const PLAYLIST_MODES = ['auto', 'yes', 'no'];
+    private const SUBTITLE_MODES = ['none', 'download', 'embed'];
+
+    public static function defaults(): array
+    {
+        return [
+            'music' => [
+                'label' => 'Music',
+                'target' => '/Music',
+                'media' => 'audio',
+                'audio_format' => 'mp3',
+                'audio_quality' => '0',
+                'video_quality' => 'best',
+                'video_format' => 'mp4',
+                'split_chapters' => true,
+                'chapter_template' => self::DEFAULT_CHAPTER_TEMPLATE,
+                'subfolder' => '%(title).80s',
+                'output_template' => '%(artist,creator,uploader|Unknown Artist)s - %(title)s.%(ext)s',
+                'playlist' => 'yes',
+                'embed_metadata' => true,
+                'embed_thumbnail' => true,
+                'embed_chapters' => false,
+                'subtitles' => 'none',
+                'subtitle_languages' => '',
+                'keep_original' => false,
+            ],
+            'movie' => [
+                'label' => 'Movie',
+                'target' => '/Movies',
+                'media' => 'video',
+                'audio_format' => 'mp3',
+                'audio_quality' => '0',
+                'video_quality' => '1080',
+                'video_format' => 'mp4',
+                'split_chapters' => false,
+                'chapter_template' => self::DEFAULT_CHAPTER_TEMPLATE,
+                'subfolder' => '',
+                'output_template' => '%(title)s (%(release_year,upload_date>%Y)s).%(ext)s',
+                'playlist' => 'no',
+                'embed_metadata' => true,
+                'embed_thumbnail' => true,
+                'embed_chapters' => true,
+                'subtitles' => 'none',
+                'subtitle_languages' => '',
+                'keep_original' => true,
+            ],
+            'education' => [
+                'label' => 'Education',
+                'target' => '/Education',
+                'media' => 'video',
+                'audio_format' => 'mp3',
+                'audio_quality' => '0',
+                'video_quality' => '1080',
+                'video_format' => 'mp4',
+                'split_chapters' => true,
+                'chapter_template' => self::DEFAULT_CHAPTER_TEMPLATE,
+                'subfolder' => '%(title).80s',
+                'output_template' => '%(title)s.%(ext)s',
+                'playlist' => 'no',
+                'embed_metadata' => true,
+                'embed_thumbnail' => true,
+                'embed_chapters' => true,
+                'subtitles' => 'download',
+                'subtitle_languages' => '',
+                'keep_original' => true,
+            ],
+            'language_video' => [
+                'label' => 'Language (video)',
+                'target' => '/Languages',
+                'media' => 'video',
+                'audio_format' => 'mp3',
+                'audio_quality' => '0',
+                'video_quality' => '720',
+                'video_format' => 'mp4',
+                'split_chapters' => true,
+                'chapter_template' => self::DEFAULT_CHAPTER_TEMPLATE,
+                'subfolder' => '%(title).80s',
+                'output_template' => '%(title)s.%(ext)s',
+                'playlist' => 'no',
+                'embed_metadata' => true,
+                'embed_thumbnail' => true,
+                'embed_chapters' => true,
+                'subtitles' => 'embed',
+                'subtitle_languages' => 'en',
+                'keep_original' => true,
+            ],
+            'language_audio' => [
+                'label' => 'Language (audio)',
+                'target' => '/Languages',
+                'media' => 'audio',
+                'audio_format' => 'mp3',
+                'audio_quality' => '0',
+                'video_quality' => 'best',
+                'video_format' => 'mp4',
+                'split_chapters' => true,
+                'chapter_template' => self::DEFAULT_CHAPTER_TEMPLATE,
+                'subfolder' => '%(title).80s',
+                'output_template' => '%(title)s.%(ext)s',
+                'playlist' => 'no',
+                'embed_metadata' => true,
+                'embed_thumbnail' => true,
+                'embed_chapters' => false,
+                'subtitles' => 'download',
+                'subtitle_languages' => 'en',
+                'keep_original' => false,
+            ],
+            'entertainment' => [
+                'label' => 'Entertainment',
+                'target' => '/Entertainment',
+                'media' => 'video',
+                'audio_format' => 'mp3',
+                'audio_quality' => '0',
+                'video_quality' => '1080',
+                'video_format' => 'mp4',
+                'split_chapters' => false,
+                'chapter_template' => self::DEFAULT_CHAPTER_TEMPLATE,
+                'subfolder' => '',
+                'output_template' => '%(title)s.%(ext)s',
+                'playlist' => 'yes',
+                'embed_metadata' => true,
+                'embed_thumbnail' => true,
+                'embed_chapters' => true,
+                'subtitles' => 'none',
+                'subtitle_languages' => '',
+                'keep_original' => true,
+            ],
+        ];
+    }
+
+    public static function ids(): array
+    {
+        return array_keys(self::defaults());
+    }
+
+    public static function all(string $uid, ?IConfig $config = null): array
+    {
+        $defaults = self::defaults();
+        $stored = self::load($uid, $config);
+        $profiles = [];
+
+        foreach ($defaults as $id => $default) {
+            $candidate = isset($stored[$id]) && is_array($stored[$id]) ? $stored[$id] : [];
+            $profile = self::sanitize($candidate, $default, $id);
+            $profile['id'] = $id;
+            $profile['label'] = $default['label'];
+            $profiles[$id] = $profile;
+        }
+
+        return $profiles;
+    }
+
+    public static function get(string $uid, string $id, ?IConfig $config = null): ?array
+    {
+        $profiles = self::all($uid, $config);
+        return $profiles[$id] ?? null;
+    }
+
+    /**
+     * Merge and validate the submitted profiles. Unknown ids and invalid
+     * values fall back to the server defaults; labels are never user input.
+     */
+    public static function save(string $uid, array $profiles, ?IConfig $config = null): array
+    {
+        $defaults = self::defaults();
+        $stored = self::load($uid, $config);
+
+        foreach ($profiles as $profile) {
+            if (!is_array($profile)) {
+                continue;
+            }
+            $id = (string) ($profile['id'] ?? '');
+            if (!isset($defaults[$id])) {
+                continue;
+            }
+            $stored[$id] = self::sanitize($profile, $defaults[$id], $id);
+        }
+
+        $config = $config ?? \OC::$server->get(IConfig::class);
+        $config->setUserValue($uid, 'mediafetch', self::SETTING_KEY, json_encode($stored));
+
+        return self::all($uid, $config);
+    }
+
+    /**
+     * Turn a profile (and optional per-download overrides) into yt-dlp options.
+     *
+     * @return array{settings:array,chapter_template:string,subfolder:string,
+     *               split_chapters:bool,keep_original:bool,media:string,target:string,profile:array}
+     */
+    public static function apply(array $saved, array $profile, array $overrides = []): array
+    {
+        $defaults = self::defaults();
+        $id = (string) ($profile['id'] ?? '');
+        if (!isset($defaults[$id])) {
+            throw new \InvalidArgumentException('Unknown download profile.');
+        }
+
+        $profile = self::sanitize(array_merge($profile, $overrides), $defaults[$id], $id);
+        $profile['id'] = $id;
+        $profile['label'] = $defaults[$id]['label'];
+
+        foreach ([
+            'extract-audio', 'audio-format', 'audio-quality', 'format',
+            'merge-output-format', 'recode-video', 'remux-video', 'keep-video',
+            'no-keep-video', 'yes-playlist', 'no-playlist', 'flat-playlist',
+            'no-flat-playlist', 'output', 'split-chapters', 'no-split-chapters',
+            'write-subs', 'no-write-subs', 'write-auto-subs', 'no-write-auto-subs',
+            'embed-subs', 'no-embed-subs', 'sub-langs', 'embed-metadata',
+            'no-embed-metadata', 'embed-thumbnail', 'no-embed-thumbnail',
+            'embed-chapters', 'no-embed-chapters',
+        ] as $key) {
+            unset($saved[$key]);
+        }
+
+        if ($profile['media'] === 'audio') {
+            $saved['extract-audio'] = '';
+            $saved['audio-format'] = $profile['audio_format'];
+            $saved['audio-quality'] = $profile['audio_quality'];
+        } else {
+            $height = $profile['video_quality'];
+            $saved['format'] = $height === 'best'
+                ? 'bv*+ba/b'
+                : 'bv*[height<=' . $height . ']+ba/b[height<=' . $height . ']';
+            $saved['merge-output-format'] = $profile['video_format'];
+        }
+
+        if ($profile['playlist'] === 'yes') {
+            $saved['yes-playlist'] = '';
+        } elseif ($profile['playlist'] === 'no') {
+            $saved['no-playlist'] = '';
+        }
+
+        if ($profile['embed_metadata']) {
+            $saved['embed-metadata'] = '';
+        }
+        if ($profile['embed_thumbnail']) {
+            $saved['embed-thumbnail'] = '';
+        }
+        if ($profile['embed_chapters']) {
+            $saved['embed-chapters'] = '';
+        }
+
+        if ($profile['subtitles'] !== 'none') {
+            $saved['write-subs'] = '';
+            $saved['write-auto-subs'] = '';
+            if ($profile['subtitles'] === 'embed') {
+                $saved['embed-subs'] = '';
+            }
+            if ($profile['subtitle_languages'] !== '') {
+                $saved['sub-langs'] = $profile['subtitle_languages'];
+            }
+        }
+
+        if ($profile['split_chapters']) {
+            $saved['split-chapters'] = '';
+        }
+
+        $saved['output'] = $profile['output_template'];
+
+        return [
+            'settings' => $saved,
+            'chapter_template' => $profile['chapter_template'],
+            'subfolder' => $profile['subfolder'],
+            'split_chapters' => (bool) $profile['split_chapters'],
+            'keep_original' => (bool) $profile['keep_original'],
+            'media' => $profile['media'],
+            'target' => $profile['target'],
+            'profile' => $profile,
+        ];
+    }
+
+    public static function normalizeTarget(mixed $target): ?string
+    {
+        if (!is_string($target)) {
+            return null;
+        }
+
+        $target = trim($target);
+        if ($target === '' || $target[0] !== '/' || str_contains($target, "\0")) {
+            return null;
+        }
+
+        $parts = preg_split('#[/\\\\]+#', $target);
+        if ($parts === false || in_array('..', $parts, true) || in_array('.', $parts, true)) {
+            return null;
+        }
+
+        $target = str_replace('\\', '/', $target);
+        $target = (string) preg_replace('#/+#', '/', $target);
+        $target = rtrim($target, '/');
+
+        return $target === '' ? '/' : $target;
+    }
+
+    private static function load(string $uid, ?IConfig $config): array
+    {
+        $config = $config ?? \OC::$server->get(IConfig::class);
+        $raw = $config->getUserValue($uid, 'mediafetch', self::SETTING_KEY, '');
+        if ($raw === '') {
+            return [];
+        }
+
+        $data = json_decode($raw, true);
+        return is_array($data) ? $data : [];
+    }
+
+    private static function sanitize(array $candidate, array $default, string $id): array
+    {
+        $profile = $default;
+
+        if (isset($candidate['target'])) {
+            $target = self::normalizeTarget($candidate['target']);
+            if ($target !== null) {
+                $profile['target'] = $target;
+            }
+        }
+        if (isset($candidate['media']) && in_array($candidate['media'], ['audio', 'video'], true)) {
+            $profile['media'] = $candidate['media'];
+        }
+        if (isset($candidate['audio_format']) && in_array($candidate['audio_format'], self::AUDIO_FORMATS, true)) {
+            $profile['audio_format'] = $candidate['audio_format'];
+        }
+        if (isset($candidate['audio_quality'])) {
+            $quality = (string) $candidate['audio_quality'];
+            if ($quality === '' || preg_match('/^[0-9]$/', $quality)) {
+                $profile['audio_quality'] = $quality;
+            }
+        }
+        if (isset($candidate['video_quality']) && in_array((string) $candidate['video_quality'], self::VIDEO_QUALITIES, true)) {
+            $profile['video_quality'] = (string) $candidate['video_quality'];
+        }
+        if (isset($candidate['video_format']) && in_array($candidate['video_format'], self::VIDEO_FORMATS, true)) {
+            $profile['video_format'] = $candidate['video_format'];
+        }
+        if (array_key_exists('split_chapters', $candidate)) {
+            $profile['split_chapters'] = (bool) $candidate['split_chapters'];
+        }
+
+        $profile['chapter_template'] = self::template($candidate['chapter_template'] ?? '', $default['chapter_template']);
+        $profile['output_template'] = self::template($candidate['output_template'] ?? '', $default['output_template']);
+        $profile['subfolder'] = array_key_exists('subfolder', $candidate)
+            ? self::subfolder($candidate['subfolder'], '')
+            : $default['subfolder'];
+
+        if (isset($candidate['playlist']) && in_array($candidate['playlist'], self::PLAYLIST_MODES, true)) {
+            $profile['playlist'] = $candidate['playlist'];
+        }
+        foreach (['embed_metadata', 'embed_thumbnail', 'embed_chapters', 'keep_original'] as $key) {
+            if (array_key_exists($key, $candidate)) {
+                $profile[$key] = (bool) $candidate[$key];
+            }
+        }
+        if (isset($candidate['subtitles']) && in_array($candidate['subtitles'], self::SUBTITLE_MODES, true)) {
+            $profile['subtitles'] = $candidate['subtitles'];
+        }
+        if (isset($candidate['subtitle_languages'])) {
+            $languages = trim((string) $candidate['subtitle_languages']);
+            if (strlen($languages) <= 100 && !str_contains($languages, "\0")) {
+                $profile['subtitle_languages'] = $languages;
+            }
+        }
+
+        // Keep the language profiles meaningful if a client sends nonsense.
+        if ($id === 'language_video' && $profile['media'] === 'audio') {
+            $profile['media'] = 'video';
+        }
+        if ($id === 'language_audio' && $profile['media'] === 'video') {
+            $profile['media'] = 'audio';
+        }
+
+        return $profile;
+    }
+
+    private static function template(mixed $value, string $default): string
+    {
+        if (!is_string($value)) {
+            return $default;
+        }
+        $value = trim($value);
+        if ($value === '' || strlen($value) > 240 || str_contains($value, "\0")
+            || str_contains($value, '/') || str_contains($value, '\\')
+            || str_contains($value, '..') || !str_contains($value, '%(ext)s')) {
+            return $default;
+        }
+        return $value;
+    }
+
+    private static function subfolder(mixed $value, string $default): string
+    {
+        if (!is_string($value)) {
+            return $default;
+        }
+        $value = trim($value, "/ \t\n\r\0\x0B");
+        if ($value === '') {
+            return '';
+        }
+        if (strlen($value) > 120 || str_contains($value, "\0")
+            || str_contains($value, '/') || str_contains($value, '\\')
+            || str_contains($value, '..')) {
+            return $default;
+        }
+        return $value;
+    }
+}

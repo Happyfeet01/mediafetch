@@ -62,6 +62,7 @@ jobs:
           php tests/downloader-ip.php
           php tests/yt-dlp-presets.php
           php tests/chapter-splitting.php
+          php tests/download-profiles.php
           php tests/search-providers.php
           php tests/index-template.php
           npm install --include=dev --no-audit --no-fund

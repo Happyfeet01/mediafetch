@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+require __DIR__ . '/../lib/Ytdl/DownloadProfiles.php';
+
+use OCA\NCDownloader\Ytdl\DownloadProfiles;
+
+function verify(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+function profile(string $id): array
+{
+    $defaults = DownloadProfiles::defaults();
+    verify(isset($defaults[$id]), 'Missing profile: ' . $id);
+    return ['id' => $id] + $defaults[$id];
+}
+
+$defaults = DownloadProfiles::defaults();
+verify(array_keys($defaults) === [
+    'music', 'movie', 'education', 'language_video', 'language_audio', 'entertainment',
+], 'Unexpected built-in profile set');
+
+$music = DownloadProfiles::apply([], profile('music'));
+verify($music['media'] === 'audio', 'Music must be an audio profile');
+verify($music['split_chapters'] === true, 'Music must split chapters by default');
+verify($music['keep_original'] === false, 'Music must not keep the unsplit original by default');
+verify($music['subfolder'] === '%(title).80s', 'Music chapters must use a per-video subfolder');
+verify($music['settings']['extract-audio'] === '', 'Music must extract audio');
+verify($music['settings']['audio-format'] === 'mp3', 'Music must use MP3');
+verify($music['settings']['split-chapters'] === '', 'Music must enable chapter splitting');
+verify(!isset($music['settings']['keep-video']), 'Music must not keep intermediate video streams');
+verify($music['settings']['output'] === $defaults['music']['output_template'], 'Music output template changed');
+
+$movie = DownloadProfiles::apply([], profile('movie'));
+verify($movie['media'] === 'video', 'Movie must be a video profile');
+verify($movie['split_chapters'] === false, 'Movie must not split chapters by default');
+verify(isset($movie['settings']['format']), 'Movie must set a video format expression');
+verify($movie['settings']['merge-output-format'] === 'mp4', 'Movie must merge to MP4');
+verify(!isset($movie['settings']['split-chapters']), 'Movie must not enable chapter splitting');
+
+$videoLanguage = DownloadProfiles::apply([], profile('language_video'));
+verify($videoLanguage['media'] === 'video', 'Language (video) must be video');
+verify(isset($videoLanguage['settings']['write-subs']), 'Language (video) must write subtitles');
+verify(isset($videoLanguage['settings']['embed-subs']), 'Language (video) must embed subtitles');
+verify(isset($videoLanguage['settings']['sub-langs']), 'Language (video) must set subtitle languages');
+
+$audioLanguage = DownloadProfiles::apply([], profile('language_audio'));
+verify($audioLanguage['media'] === 'audio', 'Language (audio) must be audio');
+verify(isset($audioLanguage['settings']['write-subs']), 'Language (audio) must write sidecar subtitles');
+verify(!isset($audioLanguage['settings']['embed-subs']), 'Language (audio) must not embed subtitles in audio');
+verify($audioLanguage['split_chapters'] === true, 'Language (audio) must split chapters');
+
+$keep = DownloadProfiles::apply([], profile('music'), ['keep_original' => true]);
+verify($keep['keep_original'] === true, 'keep_original override was lost');
+verify(!isset($keep['settings']['keep-video']), 'Audio keep_original must not retain intermediate video streams');
+
+$overridden = DownloadProfiles::apply([], profile('education'), [
+    'video_quality' => '480',
+    'keep_original' => false,
+    'subtitle_languages' => 'en',
+]);
+verify($overridden['settings']['format'] === 'bv*[height<=480]+ba/b[height<=480]', 'Quality override was not applied');
+verify($overridden['keep_original'] === false, 'Video keep_original override was lost');
+verify($overridden['settings']['sub-langs'] === 'en', 'Subtitle language override was not applied');
+
+verify(DownloadProfiles::normalizeTarget('/A//B/') === '/A/B', 'Target normalization failed');
+foreach (['/../etc', '/A/./B', 'relative', '/A\\..\\B', '/A' . "\0" . 'B'] as $bad) {
+    verify(DownloadProfiles::normalizeTarget($bad) === null, 'Invalid target accepted: ' . $bad);
+}
+
+$invalidTemplate = profile('movie');
+$invalidTemplate['output_template'] = '../bad/%(title)s.%(ext)s';
+$invalidApplied = DownloadProfiles::apply([], $invalidTemplate);
+verify($invalidApplied['settings']['output'] === $defaults['movie']['output_template'],
+    'Invalid output template must fall back to the profile default');
+
+echo "yt-dlp download profiles passed.\n";

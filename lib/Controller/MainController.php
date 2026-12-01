@@ -6,6 +6,7 @@ use OCA\NCDownloader\Aria2\Aria2;
 use OCA\NCDownloader\Tools\Counters;
 use OCA\NCDownloader\Db\Helper as DbHelper;
 use OCA\NCDownloader\Tools\Helper;
+use OCA\NCDownloader\Ytdl\DownloadProfiles;
 use OCA\NCDownloader\Ytdl\Ytdl;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\JSONResponse;
@@ -124,6 +125,7 @@ class MainController extends Controller
             'ncd_disable_bt' => $this->disableBtNonAdmin,
             'ncd_downloader_dir' => Helper::getSettings('ncd_downloader_dir'),
             'disallow_aria2_settings' => Helper::getAdminSettings('disallow_aria2_settings'),
+            'profiles' => DownloadProfiles::all($this->uid),
         ]);
 
         return $params;

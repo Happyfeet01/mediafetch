@@ -47,6 +47,9 @@ jobs:
       - name: Test yt-dlp chapter splitting
         run: php tests/chapter-splitting.php
 
+      - name: Test yt-dlp download profiles
+        run: php tests/download-profiles.php
+
       - name: Test Academic Torrents and Internet Archive providers
         run: php tests/search-providers.php
 

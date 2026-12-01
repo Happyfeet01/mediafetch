@@ -1,0 +1,385 @@
+<template>
+  <div class="section mediafetch-download-profiles">
+    <h3>{{ tr('Download profiles') }}</h3>
+    <p class="mediafetch-profiles-intro">
+      {{ tr('Set the default folder and download options for each profile. Changes apply to future downloads and do not affect files that are already downloaded.') }}
+    </p>
+
+    <div v-if="loading" class="mediafetch-profiles-loading">
+      {{ tr('Loading profiles…') }}
+    </div>
+    <div v-else class="mediafetch-profiles-list">
+      <details
+        v-for="profile in profiles"
+        :key="profile.id"
+        class="mediafetch-profile-card"
+      >
+        <summary class="mediafetch-profile-summary">
+          <strong>{{ tr(profile.label) }}</strong>
+          <span class="mediafetch-profile-target">{{ profile.target }}</span>
+        </summary>
+
+        <div class="mediafetch-profile-body">
+          <div class="mediafetch-profile-grid">
+            <label class="mediafetch-profile-wide">
+              {{ tr('Target folder') }}
+              <div class="mediafetch-profile-folder">
+                <input v-model.trim="profile.target" type="text" />
+                <folderSettings
+                  :path="profile.target"
+                  :persist="false"
+                  @selected="profile.target = $event"
+                />
+              </div>
+            </label>
+
+            <label v-if="!isLanguageProfile(profile)">
+              {{ tr('Media type') }}
+              <select v-model="profile.media">
+                <option value="audio">{{ tr('Audio') }}</option>
+                <option value="video">{{ tr('Video') }}</option>
+              </select>
+            </label>
+
+            <template v-if="profile.media === 'audio'">
+              <label>
+                {{ tr('Audio format') }}
+                <select v-model="profile.audio_format">
+                  <option value="mp3">MP3</option>
+                  <option value="m4a">M4A</option>
+                  <option value="opus">Opus</option>
+                  <option value="flac">FLAC</option>
+                  <option value="best">{{ tr('Best available') }}</option>
+                </select>
+              </label>
+              <label>
+                {{ tr('Audio quality') }}
+                <select v-model="profile.audio_quality">
+                  <option value="">{{ tr('yt-dlp default') }}</option>
+                  <option value="0">{{ tr('Highest VBR quality (0)') }}</option>
+                  <option value="5">{{ tr('Medium VBR quality (5)') }}</option>
+                  <option value="9">{{ tr('Lowest VBR quality (9)') }}</option>
+                </select>
+              </label>
+            </template>
+
+            <template v-else>
+              <label>
+                {{ tr('Video quality') }}
+                <select v-model="profile.video_quality">
+                  <option value="best">{{ tr('Best available') }}</option>
+                  <option value="2160">2160p</option>
+                  <option value="1080">1080p</option>
+                  <option value="720">720p</option>
+                  <option value="480">480p</option>
+                </select>
+              </label>
+              <label>
+                {{ tr('Video format') }}
+                <select v-model="profile.video_format">
+                  <option value="mp4">MP4</option>
+                  <option value="mkv">MKV</option>
+                  <option value="webm">WebM</option>
+                </select>
+              </label>
+            </template>
+
+            <label class="mediafetch-profile-wide">
+              {{ tr('Whole-file naming') }}
+              <input v-model.trim="profile.output_template" type="text" placeholder="%(title)s.%(ext)s" />
+            </label>
+
+            <label>
+              {{ tr('Subfolder per video') }}
+              <input v-model.trim="profile.subfolder" type="text" placeholder="%(title).80s" />
+            </label>
+
+            <label>
+              {{ tr('Playlist') }}
+              <select v-model="profile.playlist">
+                <option value="auto">{{ tr('Use yt-dlp default') }}</option>
+                <option value="yes">{{ tr('Download entire playlist') }}</option>
+                <option value="no">{{ tr('Single item only') }}</option>
+              </select>
+            </label>
+          </div>
+
+          <fieldset class="mediafetch-profile-fieldset">
+            <legend>{{ tr('Chapters, metadata and subtitles') }}</legend>
+            <label class="mediafetch-profile-check">
+              <input v-model="profile.split_chapters" type="checkbox" />
+              <span>{{ tr('Split chapters') }}</span>
+            </label>
+            <label class="mediafetch-profile-wide">
+              {{ tr('Chapter naming') }}
+              <input
+                v-model.trim="profile.chapter_template"
+                type="text"
+                :disabled="!profile.split_chapters"
+                placeholder="%(section_number)03d - %(section_title).96s.%(ext)s"
+              />
+            </label>
+            <label class="mediafetch-profile-check">
+              <input v-model="profile.embed_metadata" type="checkbox" />
+              <span>{{ tr('Embed metadata') }}</span>
+            </label>
+            <label class="mediafetch-profile-check">
+              <input v-model="profile.embed_thumbnail" type="checkbox" />
+              <span>{{ tr('Embed thumbnail') }}</span>
+            </label>
+            <label class="mediafetch-profile-check">
+              <input v-model="profile.embed_chapters" type="checkbox" />
+              <span>{{ tr('Embed chapters') }}</span>
+            </label>
+            <label>
+              {{ tr('Subtitles') }}
+              <select v-model="profile.subtitles">
+                <option value="none">{{ tr('Do not download subtitles') }}</option>
+                <option value="download">{{ tr('Download subtitles') }}</option>
+                <option value="embed">{{ tr('Download and embed subtitles') }}</option>
+              </select>
+            </label>
+            <label>
+              {{ tr('Subtitle languages') }}
+              <input v-model.trim="profile.subtitle_languages" type="text" placeholder="de,en" />
+            </label>
+            <label class="mediafetch-profile-check mediafetch-profile-wide">
+              <input v-model="profile.keep_original" type="checkbox" />
+              <span>{{ tr('Keep unsplit original') }}</span>
+            </label>
+          </fieldset>
+
+          <p class="mediafetch-profiles-note">
+            {{ tr('Profiles are stored per user. Advanced yt-dlp settings remain available for options not covered here.') }}
+          </p>
+        </div>
+      </details>
+    </div>
+
+    <div class="mediafetch-profile-actions">
+      <button type="button" :disabled="saving || loading" @click="save">
+        {{ saving ? tr('Saving…') : tr('Save profiles') }}
+      </button>
+      <button type="button" :disabled="saving || loading" @click="reload">
+        {{ tr('Discard changes') }}
+      </button>
+    </div>
+  </div>
+</template>
+
+<script>
+import helper from '../utils/helper'
+import folderSettings from './folderSettings.vue'
+
+export default {
+  name: 'downloadProfiles',
+  components: {
+    folderSettings,
+  },
+  data() {
+    return {
+      loading: true,
+      saving: false,
+      profiles: [],
+    }
+  },
+  methods: {
+    tr(message) { return helper.t(message) },
+    isLanguageProfile(profile) {
+      return String(profile.id || '').startsWith('language_')
+    },
+    normalizeProfiles(data) {
+      if (!data || typeof data !== 'object') return []
+      return Object.values(data)
+        .filter((profile) => profile && typeof profile === 'object')
+        .map((profile) => ({ ...profile }))
+    },
+    reload() {
+      this.loading = true
+      helper.httpClient(helper.generateUrl('/apps/mediafetch/profiles/get'))
+        .setMethod('POST')
+        .setHandler((data) => {
+          this.profiles = this.normalizeProfiles(data)
+          this.loading = false
+        })
+        .setErrorHandler(() => {
+          this.loading = false
+          helper.error(this.tr('Could not load download profiles.'))
+        })
+        .send()
+    },
+    save() {
+      if (this.saving) return
+      this.saving = true
+      helper.httpClient(helper.generateUrl('/apps/mediafetch/profiles/save'))
+        .setMethod('POST')
+        .setData({ profiles: JSON.stringify(this.profiles) })
+        .setHandler((response) => {
+          this.saving = false
+          if (!response || response.error) {
+            helper.error(response?.error ? this.tr(response.error) : this.tr('Could not save download profiles.'))
+            return
+          }
+          if (response.profiles) {
+            this.profiles = this.normalizeProfiles(response.profiles)
+          }
+          helper.info(this.tr('Download profiles saved.'))
+        })
+        .setErrorHandler(() => {
+          this.saving = false
+          helper.error(this.tr('Could not save download profiles.'))
+        })
+        .send()
+    },
+  },
+  mounted() {
+    this.reload()
+  },
+}
+</script>
+
+<style scoped lang="scss">
+.mediafetch-download-profiles {
+  max-width: 880px;
+
+  .mediafetch-profiles-intro,
+  .mediafetch-profiles-note {
+    color: var(--color-text-maxcontrast);
+    line-height: 1.5;
+  }
+
+  .mediafetch-profiles-loading {
+    padding: 12px 0;
+  }
+
+  .mediafetch-profiles-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 14px 0;
+  }
+
+  .mediafetch-profile-card {
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-large);
+    background: var(--color-main-background);
+    overflow: hidden;
+  }
+
+  .mediafetch-profile-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 12px;
+    padding: 12px 14px;
+    cursor: pointer;
+    color: var(--color-main-text);
+
+    strong {
+      font-size: 15px;
+    }
+  }
+
+  .mediafetch-profile-target {
+    color: var(--color-text-maxcontrast);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  .mediafetch-profile-body {
+    padding: 0 14px 14px;
+  }
+
+  .mediafetch-profile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    align-items: end;
+  }
+
+  .mediafetch-profile-wide {
+    grid-column: 1 / -1;
+  }
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+    color: var(--color-main-text);
+  }
+
+  input:not([type="checkbox"]),
+  select {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    min-height: 38px;
+    padding: 6px;
+    color: var(--color-main-text);
+    background: var(--color-main-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-element);
+  }
+
+  input:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .mediafetch-profile-folder {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+
+    input {
+      flex: 1 1 220px;
+    }
+  }
+
+  .mediafetch-profile-fieldset {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px 12px;
+    margin-top: 14px;
+    padding: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-large);
+
+    legend {
+      padding: 0 6px;
+      color: var(--color-main-text);
+      font-weight: 600;
+    }
+  }
+
+  .mediafetch-profile-check {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+
+    input {
+      flex: 0 0 auto;
+      min-width: 18px;
+      min-height: 18px;
+      margin: 0;
+    }
+
+    span {
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .mediafetch-profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+
+    button {
+      padding: 8px 14px;
+    }
+  }
+}
+</style>

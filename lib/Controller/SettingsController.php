@@ -2,6 +2,7 @@
 
 namespace OCA\NCDownloader\Controller;
 
+use OCA\NCDownloader\Ytdl\DownloadProfiles;
 use OCA\NCDownloader\Ytdl\MetadataRules;
 
 use OCA\NCDownloader\Db\Settings;
@@ -200,6 +201,37 @@ class SettingsController extends Controller
         }
 
         return new JSONResponse($this->settings->save('custom_ytdl_settings', json_encode($data)));
+    }
+
+    /**
+     * @NoAdminRequired
+     */
+    public function getProfiles()
+    {
+        return new JSONResponse(DownloadProfiles::all($this->uid));
+    }
+
+    /**
+     * @NoAdminRequired
+     */
+    public function saveProfiles()
+    {
+        $profiles = $this->request->getParam('profiles');
+        if (is_string($profiles) && $profiles !== '') {
+            $decoded = json_decode($profiles, true);
+            $profiles = is_array($decoded) ? $decoded : null;
+        }
+        if (!is_array($profiles)) {
+            return new JSONResponse(['error' => 'Invalid profiles.'], 400);
+        }
+
+        try {
+            $saved = DownloadProfiles::save($this->uid, $profiles);
+        } catch (\Throwable $e) {
+            return new JSONResponse(['error' => $e->getMessage()], 400);
+        }
+
+        return new JSONResponse(['status' => true, 'profiles' => $saved]);
     }
 
     /**

@@ -31,19 +31,17 @@
       <div class="download-input-container" v-if="inputType === 'download'">
         <textInput :placeholder="placeholder" :dataType="downloadType"></textInput>
         <div class="download-folder-row">
-          <folderSettings :path="dlPath" @selected="dlPath = $event"></folderSettings>
+          <folderSettings :path="dlPath" :persist="false" @selected="dlPath = $event"></folderSettings>
         </div>
         <div v-if="downloadType === 'ytdl'" class="download-preset-row">
-          <label for="select-value-preset">{{ tr('Download preset') }}</label>
-          <select id="select-value-preset" v-model="selectedPreset">
+          <label for="select-value-profile">{{ tr('Download profile') }}</label>
+          <select id="select-value-profile" v-model="selectedProfile" @change="profileChanged">
             <option value="personal">{{ tr('My personal settings') }}</option>
-            <option value="youtube_video">{{ tr('YouTube video (1080p)') }}</option>
-            <option value="video_playlist">{{ tr('Video playlist (1080p)') }}</option>
-            <option value="music_track">{{ tr('Music track (MP3 + tags)') }}</option>
-            <option value="music_album">{{ tr('Music album (MP3 + tags)') }}</option>
-            <option value="music_playlist">{{ tr('Music playlist (MP3 + tags)') }}</option>
+            <option v-for="profile in profileList" :key="profile.id" :value="profile.id">
+              {{ tr(profile.label) }}
+            </option>
           </select>
-          <p>{{ tr('This preset applies only to this download. Personal settings will not be changed.') }}</p>
+          <p>{{ tr('The profile controls split chapters, naming, quality, format and default folder. You can still choose a folder for this download.') }}</p>
         </div>
         <div class="download-controls-container">
           <uploadFile
@@ -96,7 +94,8 @@ export default {
       searchOptions: Array.isArray(this.search_sites)
         ? this.search_sites.map((site) => ({ ...site, label: site.name === 'sliderkz' ? t(APP_ID, 'Music (slider.kz)') : site.label }))
         : this.noOptions(),
-      selectedPreset: "personal",
+      selectedProfile: "personal",
+      profileList: Object.values(this.settings?.settings?.profiles || {}),
       torrentNotice: t(APP_ID, 'Search results are supplied by external providers and are not verified by MediaFetch. BitTorrent downloads may also upload data to others. Users are responsible for complying with applicable laws and licenses.'),
     };
   },
@@ -109,6 +108,16 @@ export default {
   },
   methods: {
     tr(message) { return t(APP_ID, message); },
+    profileChanged() {
+      if (this.selectedProfile === "personal") {
+        this.dlPath = this.settings.settings.ncd_downloader_dir || "/Downloads";
+        return;
+      }
+      const profile = this.profileList.find((item) => item.id === this.selectedProfile);
+      if (profile && profile.target) {
+        this.dlPath = profile.target;
+      }
+    },
     checkIp() {
       this.ipLoading = true;
       this.ipStatus = t(APP_ID, 'Checking…');

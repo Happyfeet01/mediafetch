@@ -11,6 +11,7 @@ class Ytdl
     public $audioOnly = 0;
     public $audioFormat = 'm4a', $videoFormat = null;
     public $dbDlPath = null;
+    public $downloadProfile = null;
     private $format = 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best';
     private $options = [];
     private array $personalSettings = [];
@@ -54,6 +55,9 @@ class Ytdl
         'no-hls-split-discontinuity',
     ];
     private const CHAPTER_OUTPUT_TEMPLATE = '%(title).48s - %(section_number)03d %(section_title).96s.%(ext)s';
+    private string $chapterOutTpl = self::CHAPTER_OUTPUT_TEMPLATE;
+    private string $chapterSubfolder = '';
+    private bool $keepOriginal = true;
     private $downloadDir;
     private $timeout = 60 * 60 * 10;
     private $outTpl = "%(title).32s.%(ext)s";
@@ -96,6 +100,32 @@ class Ytdl
      * Change only this download's settings. The persisted Nextcloud personal
      * options remain untouched.
      */
+    public function applyDownloadSettings(array $settings): void
+    {
+        $this->configureDownloadOptions($settings);
+    }
+
+    public function setChapterOutput(string $template, string $subfolder = ''): void
+    {
+        $this->chapterOutTpl = trim($template) !== '' ? trim($template) : self::CHAPTER_OUTPUT_TEMPLATE;
+        $this->chapterSubfolder = trim($subfolder, "/ \t\n\r\0\x0B");
+    }
+
+    public function setKeepOriginal(bool $keep): void
+    {
+        $this->keepOriginal = $keep;
+    }
+
+    public function shouldKeepOriginal(): bool
+    {
+        return $this->keepOriginal;
+    }
+
+    public function getChapterSubfolder(): string
+    {
+        return $this->chapterSubfolder;
+    }
+
     public function applyDownloadPreset(string $preset): void
     {
         if (!DownloadPresets::isValid($preset)) {
@@ -234,7 +264,7 @@ class Ytdl
         $this->setUrl($url);
         $this->prependOption($this->bin);
 
-        $data = ['link' => $url, 'path' => $this->dbDlPath, 'preset' => $this->downloadPreset];
+        $data = ['link' => $url, 'path' => $this->dbDlPath, 'preset' => $this->downloadPreset, 'profile' => $this->downloadProfile];
         if ($this->audioOnly) {
             $data['ext'] = $this->audioFormat;
         } else {
@@ -320,8 +350,12 @@ class Ytdl
         }
 
         // yt-dlp writes split files with a separate chapter: output template.
+        $template = $this->chapterOutTpl;
+        if ($this->chapterSubfolder !== '') {
+            $template = $this->chapterSubfolder . '/' . $template;
+        }
         $this->addOption('--output');
-        $this->addOption('chapter:' . $this->downloadDir . '/' . self::CHAPTER_OUTPUT_TEMPLATE);
+        $this->addOption('chapter:' . $this->downloadDir . '/' . $template);
     }
 
     private function configureAfterMoveTracking(): void

@@ -4,11 +4,17 @@ All notable changes to MediaFetch will be documented in this file.
 
 ## [Unreleased]
 
-## [2.0.6]
+## [2.1.0]
 
 ### Added
 
-- Optional yt-dlp chapter splitting, including one audio file per chapter, with a toggle in the graphical yt-dlp assistant.
+- Optional yt-dlp chapter splitting, including one audio file per chapter, with automatic chapter naming, an optional per-video subfolder and an optional unsplit original.
+- Editable download profiles for Music, Movie, Education, Language (video), Language (audio) and Entertainment, with per-profile target folder, quality, format, naming, split, playlist, metadata and subtitle settings.
+- Per-download target-folder selection for yt-dlp downloads.
+
+### Fixed
+
+- Import all generated chapter files on Nextcloud 35; the Files API can close the upload stream during `newFile()`.
 
 ## [2.0.5]
 

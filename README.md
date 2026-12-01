@@ -11,6 +11,7 @@ It continues the NCDownloader / Net loader codebase with support for current Nex
 - Media downloads through yt-dlp
 - yt-dlp playlist handling with per-item import into Nextcloud after post-processing
 - Optional yt-dlp chapter splitting, including one audio file per chapter
+- Editable download profiles for music, movies, education, language and entertainment, with per-profile folders, quality, formats, naming and splitting
 - Live download status for active yt-dlp and aria2 jobs
 - Complete and failed download history
 - Cancel actions for active yt-dlp and aria2 downloads
@@ -190,27 +191,21 @@ An empty section is valid. Users only need to add entries when they intentionall
 
 A graphical assistant offers common video/audio format choices, MP3 conversion, available metadata and thumbnail embedding, subtitles, playlists, speed limits and filename templates. The original advanced options editor is now tucked into an expandable section on the personal settings page, and options already represented by the graphical assistant are not duplicated there. Saving advanced-only parameters preserves the graphical settings. The graphical assistant saves the same personal configuration as the advanced editor; it is not a separate downloader, and these are not per-job profiles.
 
-The settings page uses responsive fields on mobile devices. The main download form now offers per-download presets instead of an extension override; choose **My personal settings** to use your saved configuration without changing it.
+The settings page uses responsive fields on mobile devices. The main download form uses a download profile; choose **My personal settings** to use the saved personal yt-dlp configuration instead.
+
+### Download profiles
+
+The download form uses a **Download profile** selector. Built-in profiles are **Music**, **Movie**, **Education**, **Language (video)**, **Language (audio)** and **Entertainment**. Each profile supplies a target folder, media type, quality, format, whole-file and chapter naming, chapter splitting, per-video subfolder, playlist handling, metadata, subtitles and unsplit-original choice. Profiles are editable per user in Personal Settings → Download profiles. The target-folder picker in the download form overrides the profile folder for one download.
+
+Profiles are server-validated; ids and labels are fixed. The older per-download preset ids remain accepted for previously queued or re-downloaded items.
+
+For music downloads, **Filename template (`output`)** and **Artist and title parsing rule (`parse-metadata`)** remain separate settings. A typical `parse-metadata` rule is `%(title)s:(?P<artist>.+?) - (?P<title>.+)`; a filename template such as `%(artist)s - %(title)s.%(ext)s` belongs only in `output`.
 
 ### Chapter splitting
 
-Chapter splitting is optional. Enable **Split media into chapters** in Personal Settings → yt-dlp configuration assistant, or add `split-chapters` in the advanced editor. Split files are imported into the chosen Nextcloud folder. The source must provide chapter metadata, for example YouTube chapters or timestamped description chapters. With music/audio extraction the intermediate unsplit file is removed by default; video downloads keep the unsplit video together with the chapter files. For frame-accurate cuts, also enable `force-keyframes-at-cuts` in the advanced options; this re-encodes around chapter boundaries and is slower.
+Chapter splitting is optional and can be enabled in a profile or by adding `split-chapters` in the personal advanced options. Split files are imported into the chosen Nextcloud folder. The source must provide chapter metadata, for example YouTube chapters or timestamped description chapters.
 
-### Per-download presets
-
-The yt-dlp download form now uses a **Download preset** dropdown instead of the old format override. It offers:
-
-- **My personal settings** (unchanged yt-dlp options from the personal settings page)
-- **YouTube video / video playlist**, up to 1080p, merging into MP4 when possible
-- **Music track**, **music album**, **music playlist**, with MP3 conversion, embedded metadata/thumbnail, and musician/playlist-index-aware filenames where information is available
-
-For music downloads, **Filename template (`output`)** and **Artist and title parsing rule (`parse-metadata`)** are separate settings. A typical `parse-metadata` rule is `%(title)s:(?P<artist>.+?) - (?P<title>.+)`; a filename template such as `%(artist)s - %(title)s.%(ext)s` belongs only in `output`. MediaFetch now validates this basic `FROM:TO` distinction and reports an actionable error for previously saved malformed values.
-
-On iOS Safari the URL field uses at least 16px text to prevent auto-zoom when it receives focus.
-
-Selecting a preset does **not** write to the user's personal yt-dlp settings; the server accepts only bundled preset identifiers, and the preset is retained for re-download. Video/audio metadata quality depends on the source.
-
-The main form places the target-folder picker below the URL, followed by the optional yt-dlp preset selector and the **Start download** button at the bottom.
+A profile can place chapters in a per-video subfolder and either keep or remove the unsplit original. Music/audio profiles remove the unsplit intermediate by default. With an empty subfolder the unsplit original is kept because chapter and original files share the same folder. For frame-accurate cuts, also enable `force-keyframes-at-cuts` in the advanced options; this re-encodes around chapter boundaries and is slower.
 
 ### BitTorrent seeding preference
 
@@ -230,7 +225,7 @@ The existing search dropdown lists the bundled providers, including The Pirate B
 
 ## Languages
 
-MediaFetch 2.0 uses the Nextcloud account language in its navigation, download/search controls, administrator settings, personal settings and graphical yt-dlp assistant.
+MediaFetch 2.1 uses the Nextcloud account language in its navigation, download/search controls, administrator settings, personal settings and graphical yt-dlp assistant.
 
 - **English** is the source language and fallback.
 - **Deutsch** is provided through `l10n/de.json` and `l10n/de.js`.

@@ -38,6 +38,13 @@ export default {
         return;
       }
 
+      if (!this.persist) {
+        element.setAttribute("data-path", path);
+        this.$emit("selected", path);
+        helper.info(t(APP_ID, "Download folder updated to {path}", { path }));
+        return;
+      }
+
       const url = helper.generateUrl("/apps/mediafetch/personal/save");
       helper
         .httpClient(url)
@@ -80,7 +87,13 @@ export default {
       });
     },
   },
-  props: ["path"],
+  props: {
+    path: String,
+    persist: {
+      type: Boolean,
+      default: true,
+    },
+  },
 };
 </script>
 <style scoped lang="scss">

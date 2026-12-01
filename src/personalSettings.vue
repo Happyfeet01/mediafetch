@@ -17,6 +17,7 @@
     <template #save>{{ tr('Save Aria2 Settings') }}</template>
   </customOptions>
   <ytdlOptionsWizard ref="ytdlWizard" />
+  <downloadProfiles />
   <details class="mediafetch-advanced-settings">
     <summary class="mediafetch-advanced-summary">{{ tr('Advanced yt-dlp Settings') }}</summary>
     <p class="mediafetch-advanced-note">{{ tr('Edit additional yt-dlp options only when needed. These are the same saved settings as in the graphical assistant.') }}</p>
@@ -36,6 +37,7 @@ import safeYtdlOptions from "./utils/safeYtdlOptions";
 import managedYtdlOptions from "./utils/managedYtdlOptions";
 import settingsRow from "./components/settingsRow";
 import ytdlOptionsWizard from "./components/ytdlOptionsWizard";
+import downloadProfiles from "./components/downloadProfiles.vue";
 
 export default {
   name: "personalSettings",
@@ -55,6 +57,7 @@ export default {
     customOptions,
     settingsRow,
     ytdlOptionsWizard,
+    downloadProfiles,
   },
   methods: {
     tr(message) { return helper.t(message); },

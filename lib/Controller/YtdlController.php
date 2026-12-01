@@ -9,6 +9,7 @@ use OCA\NCDownloader\Files\MediaImporter;
 use OCA\NCDownloader\Tools\Helper;
 use OCA\NCDownloader\Ytdl\Ytdl;
 use OCA\NCDownloader\Ytdl\DownloadPresets;
+use OCA\NCDownloader\Ytdl\DownloadProfiles;
 use OCA\NCDownloader\Ytdl\MetadataRules;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\JSONResponse;
@@ -142,13 +143,31 @@ class YtdlController extends Controller
         $url = trim($url);
 
         $targetParam = $this->request->getParam('target');
-        if ($targetParam === null) {
-            $targetPath = Helper::getDownloadDir();
-        } else {
-            $targetPath = $this->normalizeDownloadTarget($targetParam);
-            if ($targetPath === null) {
+        $explicitTarget = null;
+        if ($targetParam !== null) {
+            $explicitTarget = DownloadProfiles::normalizeTarget($targetParam);
+            if ($explicitTarget === null) {
                 return new JSONResponse(['error' => 'Invalid download folder.'], 400);
             }
+        }
+
+        $profileId = (string) ($this->request->getParam('profile') ?? '');
+        $profile = null;
+        $applied = null;
+        if ($profileId !== '' && $profileId !== 'personal') {
+            $profile = DownloadProfiles::get($this->uid, $profileId);
+            if ($profile === null) {
+                return new JSONResponse(['error' => 'Unknown download profile.'], 400);
+            }
+            $overrides = $this->request->getParam('overrides');
+            if (is_string($overrides) && $overrides !== '') {
+                $decoded = json_decode($overrides, true);
+                $overrides = is_array($decoded) ? $decoded : [];
+            } elseif (!is_array($overrides)) {
+                $overrides = [];
+            }
+            $saved = (new Settings($this->uid))->getYtdl();
+            $applied = DownloadProfiles::apply($saved, $profile, $overrides);
         }
 
         // Old saved settings may predate save-time validation. Catch malformed
@@ -161,30 +180,48 @@ class YtdlController extends Controller
         }
 
         $yt = $this->ytdl;
+        $deleteOriginal = false;
 
-        if ($preset !== DownloadPresets::PERSONAL) {
-            $yt->applyDownloadPreset($preset);
+        if ($applied !== null) {
+            $yt->applyDownloadSettings($applied['settings']);
+            $yt->setChapterOutput($applied['chapter_template'], $applied['subfolder']);
+            $yt->setKeepOriginal($applied['keep_original']);
+            $yt->audioOnly = $applied['media'] === 'audio';
+            $yt->audioFormat = $applied['profile']['audio_format'];
+            $yt->videoFormat = null;
+            $yt->downloadProfile = $profileId;
+            $targetPath = $explicitTarget ?? $applied['target'];
+            $deleteOriginal = $applied['split_chapters']
+                && !$applied['keep_original']
+                && $applied['subfolder'] !== '';
         } else {
-            // Keep previously saved yt-dlp settings as the default.
-            // Extension remains supported for legacy API callers only.
-            $extension = trim((string) ($extension ?? $this->request->getParam('extension') ?? ''));
-            if ($extension === '') {
-                // The visible "My personal settings" preset must really honor
-                // the configured yt-dlp output rather than force MP4 recoding.
-                $personalOptions = (new Settings($this->uid))->getYtdl();
-                if (array_key_exists('extract-audio', $personalOptions)) {
-                    $yt->audioOnly = true;
-                    $preferredAudio = (string) ($personalOptions['audio-format'] ?? 'best');
-                    $yt->audioFormat = in_array($preferredAudio, $this->audio_extensions, true)
-                        ? $preferredAudio : 'best';
-                }
-            } elseif (in_array($extension, $this->audio_extensions, true)) {
-                $yt->audioOnly = true;
-                $yt->audioFormat = $extension;
-            } elseif (in_array($extension, $this->video_extensions, true)) {
-                $yt->videoFormat = $extension;
+            $yt->downloadProfile = null;
+            $targetPath = $explicitTarget ?? Helper::getDownloadDir();
+
+            if ($preset !== DownloadPresets::PERSONAL) {
+                $yt->applyDownloadPreset($preset);
             } else {
-                return new JSONResponse(['error' => 'Unknown download format.'], 400);
+                // Keep previously saved yt-dlp settings as the default.
+                // Extension remains supported for legacy API callers only.
+                $extension = trim((string) ($extension ?? $this->request->getParam('extension') ?? ''));
+                if ($extension === '') {
+                    // The visible "My personal settings" preset must really honor
+                    // the configured yt-dlp output rather than force MP4 recoding.
+                    $personalOptions = (new Settings($this->uid))->getYtdl();
+                    if (array_key_exists('extract-audio', $personalOptions)) {
+                        $yt->audioOnly = true;
+                        $preferredAudio = (string) ($personalOptions['audio-format'] ?? 'best');
+                        $yt->audioFormat = in_array($preferredAudio, $this->audio_extensions, true)
+                            ? $preferredAudio : 'best';
+                    }
+                } elseif (in_array($extension, $this->audio_extensions, true)) {
+                    $yt->audioOnly = true;
+                    $yt->audioFormat = $extension;
+                } elseif (in_array($extension, $this->video_extensions, true)) {
+                    $yt->videoFormat = $extension;
+                } else {
+                    return new JSONResponse(['error' => 'Unknown download format.'], 400);
+                }
             }
         }
 
@@ -196,33 +233,39 @@ class YtdlController extends Controller
             return new JSONResponse($this->downloadUrlSite($url));
         }
 
-        return new JSONResponse($this->executeYtdlDownload($yt, $url, $targetPath));
+        return new JSONResponse($this->executeYtdlDownload($yt, $url, $targetPath, $profileId !== '' ? $profileId : null, $deleteOriginal));
     }
 
-    private function normalizeDownloadTarget($target): ?string
+    private function isWorkspaceRootMedia(string $workspace, string $source): bool
     {
-        if (!is_string($target)) {
-            return null;
+        $workspaceReal = realpath($workspace);
+        $sourceReal = realpath($source);
+        if ($workspaceReal === false || $sourceReal === false) {
+            return false;
         }
-
-        $target = trim($target);
-        if ($target === '' || $target[0] !== '/' || str_contains($target, "\0")) {
-            return null;
+        $prefix = rtrim($workspaceReal, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        if (!str_starts_with($sourceReal, $prefix)) {
+            return false;
         }
-
-        $parts = preg_split('#[/\\\\]+#', $target);
-        if ($parts === false || in_array('..', $parts, true) || in_array('.', $parts, true)) {
-            return null;
+        $relative = substr($sourceReal, strlen($prefix));
+        if ($relative === '' || str_contains($relative, DIRECTORY_SEPARATOR)) {
+            return false;
         }
-
-        $target = str_replace('\\', '/', $target);
-        $target = (string) preg_replace('#/+#', '/', $target);
-        $target = rtrim($target, '/');
-
-        return $target === '' ? '/' : $target;
+        return in_array(strtolower(pathinfo($relative, PATHINFO_EXTENSION)), [
+            'mp4', 'mkv', 'webm', 'm4a', 'mp3', 'opus', 'flac', 'ogg',
+        ], true);
     }
 
-    private function executeYtdlDownload(Ytdl $yt, string $url, string $targetPath): array
+    private function removeWorkspaceRootMedia(string $workspace): void
+    {
+        foreach (glob($workspace . '/*') ?: [] as $file) {
+            if (is_file($file) && $this->isWorkspaceRootMedia($workspace, $file)) {
+                @unlink($file);
+            }
+        }
+    }
+
+    private function executeYtdlDownload(Ytdl $yt, string $url, string $targetPath, ?string $profileId = null, bool $deleteOriginal = false): array
     {
         try {
             $workspace = $this->mediaImporter->createWorkspace($this->uid);
@@ -236,8 +279,14 @@ class YtdlController extends Controller
 
         $yt->setDownloadDir($workspace);
         $yt->dbDlPath = $targetPath;
-        $yt->setCompletedFileHandler(function (string $source) use ($yt, $workspace, $targetPath, &$directImported, &$directImportFailed): void {
+        $yt->downloadProfile = $profileId;
+        $yt->setCompletedFileHandler(function (string $source) use ($yt, $workspace, $targetPath, $deleteOriginal, &$directImported, &$directImportFailed): void {
             if (isset($directImported[$source])) {
+                return;
+            }
+
+            if ($deleteOriginal && $this->isWorkspaceRootMedia($workspace, $source)) {
+                @unlink($source);
                 return;
             }
 
@@ -266,6 +315,10 @@ class YtdlController extends Controller
             $resp = $yt->forceIPV4()->download($url);
         } finally {
             $yt->setCompletedFileHandler(null);
+        }
+
+        if ($deleteOriginal) {
+            $this->removeWorkspaceRootMedia($workspace);
         }
 
         $alreadyImportedSources = array_keys($directImported);
@@ -401,9 +454,30 @@ class YtdlController extends Controller
             return new JSONResponse(['error' => "no link"]);
         }
 
-        // Re-download with the same preset rather than silently reverting to
-        // the user's current personal defaults.
+        // Re-download with the same profile/preset rather than silently
+        // reverting to the user's current personal defaults.
+        $profileId = (string) ($data['profile'] ?? '');
+        $targetPath = (string) ($data['path'] ?? Helper::getDownloadDir());
+        if ($profileId !== '' && $profileId !== 'personal') {
+            $profile = DownloadProfiles::get($this->uid, $profileId);
+            if ($profile !== null) {
+                $applied = DownloadProfiles::apply((new Settings($this->uid))->getYtdl(), $profile);
+                $this->ytdl->applyDownloadSettings($applied['settings']);
+                $this->ytdl->setChapterOutput($applied['chapter_template'], $applied['subfolder']);
+                $this->ytdl->setKeepOriginal($applied['keep_original']);
+                $this->ytdl->audioOnly = $applied['media'] === 'audio';
+                $this->ytdl->audioFormat = $applied['profile']['audio_format'];
+                $this->ytdl->videoFormat = null;
+                $this->ytdl->downloadProfile = $profileId;
+                $deleteOriginal = $applied['split_chapters']
+                    && !$applied['keep_original']
+                    && $applied['subfolder'] !== '';
+                return new JSONResponse($this->executeYtdlDownload($this->ytdl, (string) $data['link'], $targetPath, $profileId, $deleteOriginal));
+            }
+        }
+
         $preset = (string) ($data['preset'] ?? DownloadPresets::PERSONAL);
+        $this->ytdl->downloadProfile = null;
         if (DownloadPresets::isValid($preset) && $preset !== DownloadPresets::PERSONAL) {
             $this->ytdl->applyDownloadPreset($preset);
         } elseif (isset($data['ext'])) {
@@ -416,7 +490,7 @@ class YtdlController extends Controller
             }
         }
 
-        return new JSONResponse($this->executeYtdlDownload($this->ytdl, (string) $data['link'], Helper::getDownloadDir()));
+        return new JSONResponse($this->executeYtdlDownload($this->ytdl, (string) $data['link'], $targetPath, null, false));
     }
 
     private function _download($url, $filename = null)
