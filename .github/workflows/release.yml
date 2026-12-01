@@ -61,6 +61,7 @@ jobs:
           find appinfo lib templates -name '*.php' -type f -print0 | xargs -0 -n1 php -l >/dev/null
           php tests/downloader-ip.php
           php tests/yt-dlp-presets.php
+          php tests/chapter-splitting.php
           php tests/search-providers.php
           php tests/index-template.php
           npm install --include=dev --no-audit --no-fund
