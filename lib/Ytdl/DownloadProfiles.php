@@ -163,7 +163,19 @@ final class DownloadProfiles
             $candidate = isset($stored[$id]) && is_array($stored[$id]) ? $stored[$id] : [];
             $profile = self::sanitize($candidate, $default, $id);
             $profile['id'] = $id;
-            $profile['label'] = $default['label'];
+            $profile['label'] = self::label($candidate['label'] ?? '', $default['label']);
+            $profiles[$id] = $profile;
+        }
+
+        foreach ($stored as $id => $candidate) {
+            if (isset($defaults[$id]) || !is_array($candidate)
+                || !preg_match('/^[a-z0-9][a-z0-9_-]{1,32}$/', (string) $id)) {
+                continue;
+            }
+            $base = self::customBase();
+            $profile = self::sanitize($candidate, $base, (string) $id);
+            $profile['id'] = (string) $id;
+            $profile['label'] = self::label($candidate['label'] ?? '', $base['label']);
             $profiles[$id] = $profile;
         }
 
@@ -183,17 +195,19 @@ final class DownloadProfiles
     public static function save(string $uid, array $profiles, ?IConfig $config = null): array
     {
         $defaults = self::defaults();
-        $stored = self::load($uid, $config);
+        $stored = [];
 
         foreach ($profiles as $profile) {
             if (!is_array($profile)) {
                 continue;
             }
-            $id = (string) ($profile['id'] ?? '');
-            if (!isset($defaults[$id])) {
+            $id = trim((string) ($profile['id'] ?? ''));
+            if (!preg_match('/^[a-z0-9][a-z0-9_-]{1,32}$/', $id)) {
                 continue;
             }
-            $stored[$id] = self::sanitize($profile, $defaults[$id], $id);
+            $base = $defaults[$id] ?? self::customBase();
+            $stored[$id] = self::sanitize($profile, $base, $id);
+            $stored[$id]['label'] = self::label($profile['label'] ?? '', $base['label']);
         }
 
         $config = $config ?? \OC::$server->get(IConfig::class);
@@ -211,14 +225,15 @@ final class DownloadProfiles
     public static function apply(array $saved, array $profile, array $overrides = []): array
     {
         $defaults = self::defaults();
-        $id = (string) ($profile['id'] ?? '');
-        if (!isset($defaults[$id])) {
+        $id = trim((string) ($profile['id'] ?? ''));
+        if (!preg_match('/^[a-z0-9][a-z0-9_-]{1,32}$/', $id)) {
             throw new \InvalidArgumentException('Unknown download profile.');
         }
+        $base = $defaults[$id] ?? self::customBase();
 
-        $profile = self::sanitize(array_merge($profile, $overrides), $defaults[$id], $id);
+        $profile = self::sanitize(array_merge($profile, $overrides), $base, $id);
         $profile['id'] = $id;
-        $profile['label'] = $defaults[$id]['label'];
+        $profile['label'] = self::label($profile['label'] ?? '', $base['label']);
 
         foreach ([
             'extract-audio', 'audio-format', 'audio-quality', 'format',
@@ -288,6 +303,26 @@ final class DownloadProfiles
             'target' => $profile['target'],
             'profile' => $profile,
         ];
+    }
+
+    private static function customBase(): array
+    {
+        $base = self::defaults()['entertainment'];
+        $base['label'] = 'Custom profile';
+        $base['target'] = '/Downloads';
+        return $base;
+    }
+
+    private static function label(mixed $value, string $default): string
+    {
+        if (!is_string($value)) {
+            return $default;
+        }
+        $value = trim($value);
+        if ($value === '' || strlen($value) > 60 || str_contains($value, "\0")) {
+            return $default;
+        }
+        return $value;
     }
 
     public static function normalizeTarget(mixed $target): ?string
@@ -380,6 +415,7 @@ final class DownloadProfiles
                 $profile['subtitle_languages'] = $languages;
             }
         }
+        $profile['label'] = self::label($candidate['label'] ?? '', $default['label']);
 
         // Keep the language profiles meaningful if a client sends nonsense.
         if ($id === 'language_video' && $profile['media'] === 'audio') {

@@ -22,6 +22,10 @@
         <div class="mediafetch-profile-body">
           <div class="mediafetch-profile-grid">
             <label class="mediafetch-profile-wide">
+              {{ tr('Profile name') }}
+              <input v-model.trim="profile.label" type="text" maxlength="60" />
+            </label>
+            <label class="mediafetch-profile-wide">
               {{ tr('Target folder') }}
               <div class="mediafetch-profile-folder">
                 <input v-model.trim="profile.target" type="text" />
@@ -152,11 +156,22 @@
           <p class="mediafetch-profiles-note">
             {{ tr('Profiles are stored per user. Advanced yt-dlp settings remain available for options not covered here.') }}
           </p>
+          <button
+            v-if="profile.id.startsWith('custom-')"
+            type="button"
+            class="mediafetch-profile-delete"
+            @click="deleteProfile(profile)"
+          >
+            {{ tr('Delete profile') }}
+          </button>
         </div>
       </details>
     </div>
 
     <div class="mediafetch-profile-actions">
+      <button type="button" :disabled="saving || loading" @click="addProfile">
+        {{ tr('Add profile') }}
+      </button>
       <button type="button" :disabled="saving || loading" @click="save">
         {{ saving ? tr('Saving…') : tr('Save profiles') }}
       </button>
@@ -193,6 +208,29 @@ export default {
       return Object.values(data)
         .filter((profile) => profile && typeof profile === 'object')
         .map((profile) => ({ ...profile }))
+    },
+    addProfile() {
+      const base = this.profiles.find((profile) => profile.id === 'movie') || this.profiles[0]
+      if (!base) return
+      const id = 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)
+      this.profiles.push({
+        ...JSON.parse(JSON.stringify(base)),
+        id,
+        label: 'New profile',
+        target: '/Downloads',
+      })
+      this.$nextTick(() => {
+        const cards = this.$el.querySelectorAll('.mediafetch-profile-card')
+        const card = cards[cards.length - 1]
+        if (card) card.open = true
+      })
+    },
+    deleteProfile(profile) {
+      if (!String(profile.id).startsWith('custom-')) {
+        helper.info(this.tr('Built-in profiles can be renamed but not deleted.'))
+        return
+      }
+      this.profiles = this.profiles.filter((item) => item.id !== profile.id)
     },
     reload() {
       this.loading = true
@@ -380,6 +418,11 @@ export default {
     button {
       padding: 8px 14px;
     }
+  }
+
+  .mediafetch-profile-delete {
+    margin-top: 10px;
+    color: var(--color-error);
   }
 }
 </style>

@@ -73,11 +73,29 @@ class YtdlController extends Controller
         $completeCutoff = time() - 8;
         foreach ($rows as $row) {
             $status = (int) ($row['status'] ?? Helper::STATUS['ACTIVE']);
-            if ($status === Helper::STATUS['COMPLETE']) {
-                $extra = isset($row['data']) ? $this->dbconn->getExtra($row['data']) : [];
-                if (!is_array($extra) || (int) ($extra['finished_at'] ?? 0) < $completeCutoff) {
+            $extra = isset($row['data']) ? $this->dbconn->getExtra($row['data']) : [];
+            if (!is_array($extra)) {
+                $extra = [];
+            }
+
+            $filename = (string) ($row['filename'] ?? '');
+            if ($filename === 'Preparing download…' && in_array($status, [Helper::STATUS['COMPLETE'], Helper::STATUS['ERROR']], true)) {
+                $this->dbconn->deleteByGid((string) ($row['gid'] ?? ''));
+                continue;
+            }
+
+            if (in_array($status, [Helper::STATUS['ACTIVE'], Helper::STATUS['WAITING']], true)) {
+                $pid = (int) ($extra['pid'] ?? 0);
+                $age = time() - (int) ($row['timestamp'] ?? 0);
+                if ($pid > 0 && $age > 20 && !Helper::isRunning($pid)) {
+                    $this->dbconn->updateStatus((string) ($row['gid'] ?? ''), Helper::STATUS['ERROR']);
                     continue;
                 }
+            }
+
+            if ($status === Helper::STATUS['COMPLETE']
+                && (int) ($extra['finished_at'] ?? 0) < $completeCutoff) {
+                continue;
             }
             $data[] = $row;
         }
@@ -107,7 +125,12 @@ class YtdlController extends Controller
             $tmp['filename'] = [$filename, $fileInfo];
             $tmp['speed'] = explode("|", (string) ($value['speed'] ?? ''));
             $tmp['progress'] = (string) ($value['progress'] ?? '0%');
-            $tmp['status'] = $this->statusLabel($status);
+            $statusText = $this->statusLabel($status);
+            if ($status === Helper::STATUS['ACTIVE']
+                && (float) rtrim((string) ($value['progress'] ?? '0%'), '%') >= 100) {
+                $statusText = $this->l10n->t('Processing…');
+            }
+            $tmp['status'] = $statusText;
             $tmp['actions'] = [];
 
             if (in_array($status, [Helper::STATUS['ACTIVE'], Helper::STATUS['WAITING']], true) && !empty($extra['pid'])) {

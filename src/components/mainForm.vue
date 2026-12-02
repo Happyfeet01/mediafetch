@@ -41,6 +41,11 @@
               {{ tr(profile.label) }}
             </option>
           </select>
+          <div class="download-profile-actions">
+            <button type="button" class="download-profile-config" @click="configureProfiles">
+              {{ tr('Configure profiles') }}
+            </button>
+          </div>
           <p>{{ tr('The profile controls split chapters, naming, quality, format and default folder. You can still choose a folder for this download.') }}</p>
         </div>
         <div class="download-controls-container">
@@ -108,6 +113,9 @@ export default {
   },
   methods: {
     tr(message) { return t(APP_ID, message); },
+    configureProfiles() {
+      window.location.href = this.settings.settings.personal_url;
+    },
     profileChanged() {
       if (this.selectedProfile === "personal") {
         this.dlPath = this.settings.settings.ncd_downloader_dir || "/Downloads";
@@ -222,6 +230,17 @@ export default {
     }
   }
   font-size: medium;
+  .download-profile-actions {
+    margin: 8px 0 0;
+  }
+  .download-profile-config {
+    padding: 6px 12px;
+    border: 1px solid var(--color-border, #ccc);
+    border-radius: var(--border-radius-element, 8px);
+    background: var(--color-main-background, #fff);
+    color: var(--color-main-text, #222);
+    cursor: pointer;
+  }
   .mediafetch-torrent-notice {
     flex: 1 1 100%;
     max-width: 100%;

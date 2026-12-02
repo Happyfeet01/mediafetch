@@ -254,5 +254,12 @@ OC.L10N.register("mediafetch", {
   "Education": "Bildung",
   "Language (video)": "Sprache (Video)",
   "Language (audio)": "Sprache (Audio)",
-  "Entertainment": "Unterhaltung"
+  "Entertainment": "Unterhaltung",
+  "Profile name": "Profilname",
+  "Add profile": "Profil hinzufügen",
+  "Delete profile": "Profil löschen",
+  "Configure profiles": "Profile konfigurieren",
+  "Built-in profiles can be renamed but not deleted.": "Integrierte Profile können umbenannt, aber nicht gelöscht werden.",
+  "Custom profile": "Benutzerdefiniertes Profil",
+  "New profile": "Neues Profil"
 }, "nplurals=2; plural=(n != 1);");

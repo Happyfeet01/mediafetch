@@ -19,6 +19,7 @@ class Helper
     protected $jobToken;
     protected $gids = [];
     protected $fileGids = [];
+    protected $preparingGids = [];
 
     public function __construct()
     {
@@ -38,6 +39,7 @@ class Helper
         $this->jobToken = ToolsHelper::generateGID($url . '|' . microtime(true) . '|' . mt_rand());
         $this->placeholderGid = $this->jobToken;
         $this->gid = $this->placeholderGid;
+        $this->preparingGids = [];
 
         $data = [
             'uid' => $this->user,
@@ -268,7 +270,7 @@ class Helper
             $this->gids[] = $this->gid;
         }
 
-        $this->removePlaceholder();
+        $this->removePreparingRows();
     }
 
     private function ensureCurrentItem(array $extra, string $label): void
@@ -295,6 +297,25 @@ class Helper
             $this->gids[] = $this->gid;
         }
 
+        if ($label === 'Preparing download…') {
+            if (!in_array($this->gid, $this->preparingGids, true)) {
+                $this->preparingGids[] = $this->gid;
+            }
+        } else {
+            $this->removePreparingRows();
+        }
+
+        $this->removePlaceholder();
+    }
+
+    private function removePreparingRows(): void
+    {
+        foreach (array_unique($this->preparingGids) as $gid) {
+            if ($gid !== $this->gid) {
+                $this->dbconn->deleteByGid($gid);
+            }
+        }
+        $this->preparingGids = [];
         $this->removePlaceholder();
     }
 

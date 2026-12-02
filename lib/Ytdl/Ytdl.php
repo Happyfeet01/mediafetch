@@ -258,6 +258,9 @@ class Ytdl
 
         $this->helper = YtdHelper::create();
         $this->downloadDir = $this->downloadDir ?: $this->defaultDir;
+        $cacheDir = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . '/mediafetch-yt-dlp-cache';
+        @mkdir($cacheDir, 0700, true);
+        $this->setEnv('XDG_CACHE_HOME', $cacheDir);
         $this->setOption("--output", $this->downloadDir . "/" . $this->outTpl);
         $this->configureChapterOutput();
         $this->configureAfterMoveTracking();
@@ -324,6 +327,9 @@ class Ytdl
             return;
         }
         $this->helper->applyImportedNames($imported);
+        if (count($imported) > 1) {
+            $this->helper->setCurrentFilename(count($imported) . ' files');
+        }
         $this->helper->updateAllStatus(Helper::STATUS['COMPLETE'], true);
     }
 

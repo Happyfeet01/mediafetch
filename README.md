@@ -288,6 +288,16 @@ Users do not need direct access to the VPN configuration itself.
 
 ## Troubleshooting
 
+### Long downloads and web-server timeouts
+
+MediaFetch runs yt-dlp for the duration of a download. The web server must allow that request to stay open; nginx's default 60-second `fastcgi_read_timeout` can terminate long videos after the transfer has started. Set a suitable timeout for the Nextcloud PHP location, for example:
+
+```nginx
+fastcgi_read_timeout 86400s;
+```
+
+The download row shows **Processing…** after the transfer reaches 100% while ffmpeg extracts audio, splits chapters or imports files; it updates to complete when that work finishes.
+
 ### MediaFetch cannot find aria2 or yt-dlp
 
 Check the binary directly and then as the PHP/web user:

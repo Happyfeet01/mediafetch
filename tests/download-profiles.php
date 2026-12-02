@@ -68,6 +68,17 @@ verify($overridden['settings']['format'] === 'bv*[height<=480]+ba/b[height<=480]
 verify($overridden['keep_original'] === false, 'Video keep_original override was lost');
 verify($overridden['settings']['sub-langs'] === 'en', 'Subtitle language override was not applied');
 
+$custom = profile('music');
+$custom['id'] = 'custom-test';
+$custom['label'] = 'Custom profile';
+$custom['target'] = '/Custom';
+$custom['keep_original'] = true;
+$customApplied = DownloadProfiles::apply([], $custom);
+verify($customApplied['profile']['id'] === 'custom-test', 'Custom profile id was lost');
+verify($customApplied['profile']['label'] === 'Custom profile', 'Custom profile label was lost');
+verify($customApplied['target'] === '/Custom', 'Custom profile target was lost');
+verify($customApplied['keep_original'] === true, 'Custom profile keep_original was lost');
+
 verify(DownloadProfiles::normalizeTarget('/A//B/') === '/A/B', 'Target normalization failed');
 foreach (['/../etc', '/A/./B', 'relative', '/A\\..\\B', '/A' . "\0" . 'B'] as $bad) {
     verify(DownloadProfiles::normalizeTarget($bad) === null, 'Invalid target accepted: ' . $bad);
