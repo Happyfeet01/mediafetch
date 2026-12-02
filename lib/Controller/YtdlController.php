@@ -348,12 +348,27 @@ class YtdlController extends Controller
 
         if (isset($resp['error'])) {
             try {
-                $this->mediaImporter->importWorkspace(
+                $remaining = $this->mediaImporter->importWorkspace(
                     $this->uid,
                     $workspace,
                     $targetPath,
                     $alreadyImportedSources
                 );
+                $salvaged = array_merge(array_values($directImported), $remaining);
+                if ($salvaged !== []) {
+                    $yt->markImported($salvaged, true);
+                    $this->mediaImporter->cleanupWorkspace($workspace);
+                    $names = array_values(array_map(static fn(array $item): string => (string) $item['name'], $salvaged));
+                    return [
+                        'message' => count($names) === 1
+                            ? sprintf('Added %s to Nextcloud', $names[0])
+                            : sprintf('Added %d files to Nextcloud', count($names)),
+                        'file' => $names[0] ?? '',
+                        'files' => $names,
+                        'path' => $targetPath,
+                        'warning' => (string) $resp['error'],
+                    ];
+                }
                 $this->mediaImporter->cleanupWorkspace($workspace);
             } catch (\Throwable $e) {
                 $this->logger->error(

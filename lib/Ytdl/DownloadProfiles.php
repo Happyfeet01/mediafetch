@@ -158,13 +158,17 @@ final class DownloadProfiles
         $defaults = self::defaults();
         $stored = self::load($uid, $config);
         $profiles = [];
+        $position = 10;
 
         foreach ($defaults as $id => $default) {
             $candidate = isset($stored[$id]) && is_array($stored[$id]) ? $stored[$id] : [];
             $profile = self::sanitize($candidate, $default, $id);
             $profile['id'] = $id;
             $profile['label'] = self::label($candidate['label'] ?? '', $default['label']);
+            $profile['order'] = isset($candidate['order']) ? (int) $candidate['order'] : $position;
+            $profile['hidden'] = (bool) ($candidate['hidden'] ?? false);
             $profiles[$id] = $profile;
+            $position += 10;
         }
 
         foreach ($stored as $id => $candidate) {
@@ -176,8 +180,14 @@ final class DownloadProfiles
             $profile = self::sanitize($candidate, $base, (string) $id);
             $profile['id'] = (string) $id;
             $profile['label'] = self::label($candidate['label'] ?? '', $base['label']);
+            $profile['order'] = isset($candidate['order']) ? (int) $candidate['order'] : 1000;
+            $profile['hidden'] = (bool) ($candidate['hidden'] ?? false);
             $profiles[$id] = $profile;
         }
+
+        uasort($profiles, static function (array $a, array $b): int {
+            return [$a['order'], $a['label'], $a['id']] <=> [$b['order'], $b['label'], $b['id']];
+        });
 
         return $profiles;
     }
@@ -310,6 +320,8 @@ final class DownloadProfiles
         $base = self::defaults()['entertainment'];
         $base['label'] = 'Custom profile';
         $base['target'] = '/Downloads';
+        $base['order'] = 1000;
+        $base['hidden'] = false;
         return $base;
     }
 
@@ -416,6 +428,12 @@ final class DownloadProfiles
             }
         }
         $profile['label'] = self::label($candidate['label'] ?? '', $default['label']);
+        if (isset($candidate['order']) && is_numeric($candidate['order'])) {
+            $profile['order'] = max(0, (int) $candidate['order']);
+        }
+        if (array_key_exists('hidden', $candidate)) {
+            $profile['hidden'] = (bool) $candidate['hidden'];
+        }
 
         // Keep the language profiles meaningful if a client sends nonsense.
         if ($id === 'language_video' && $profile['media'] === 'audio') {

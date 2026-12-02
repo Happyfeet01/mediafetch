@@ -10,7 +10,7 @@
     </div>
     <div v-else class="mediafetch-profiles-list">
       <details
-        v-for="profile in profiles"
+        v-for="profile in visibleProfiles"
         :key="profile.id"
         class="mediafetch-profile-card"
       >
@@ -156,16 +156,22 @@
           <p class="mediafetch-profiles-note">
             {{ tr('Profiles are stored per user. Advanced yt-dlp settings remain available for options not covered here.') }}
           </p>
-          <button
-            v-if="profile.id.startsWith('custom-')"
-            type="button"
-            class="mediafetch-profile-delete"
-            @click="deleteProfile(profile)"
-          >
-            {{ tr('Delete profile') }}
-          </button>
+          <div class="mediafetch-profile-card-actions">
+            <button type="button" @click="duplicateProfile(profile)">{{ tr('Duplicate profile') }}</button>
+            <button type="button" :disabled="!canMove(profile, -1)" @click="moveProfile(profile, -1)">{{ tr('Move up') }}</button>
+            <button type="button" :disabled="!canMove(profile, 1)" @click="moveProfile(profile, 1)">{{ tr('Move down') }}</button>
+            <button type="button" class="mediafetch-profile-delete" @click="deleteProfile(profile)">{{ tr('Delete profile') }}</button>
+          </div>
         </div>
       </details>
+    </div>
+
+    <div v-if="hiddenProfiles.length" class="mediafetch-profiles-hidden">
+      <h4>{{ tr('Hidden profiles') }}</h4>
+      <div v-for="profile in hiddenProfiles" :key="profile.id" class="mediafetch-hidden-profile">
+        <span>{{ tr(profile.label) }}</span>
+        <button type="button" @click="restoreProfile(profile)">{{ tr('Restore profile') }}</button>
+      </div>
     </div>
 
     <div class="mediafetch-profile-actions">
@@ -198,8 +204,25 @@ export default {
       profiles: [],
     }
   },
+  computed: {
+    sortedProfiles() {
+      return [...this.profiles].sort((a, b) =>
+        (Number(a.order) || 1000) - (Number(b.order) || 1000)
+        || String(a.label).localeCompare(String(b.label))
+      )
+    },
+    visibleProfiles() {
+      return this.sortedProfiles.filter((profile) => !profile.hidden)
+    },
+    hiddenProfiles() {
+      return this.sortedProfiles.filter((profile) => profile.hidden)
+    },
+  },
   methods: {
     tr(message) { return helper.t(message) },
+    nextOrder() {
+      return this.profiles.reduce((max, profile) => Math.max(max, Number(profile.order) || 0), 0) + 10
+    },
     isLanguageProfile(profile) {
       return String(profile.id || '').startsWith('language_')
     },
@@ -210,7 +233,7 @@ export default {
         .map((profile) => ({ ...profile }))
     },
     addProfile() {
-      const base = this.profiles.find((profile) => profile.id === 'movie') || this.profiles[0]
+      const base = this.visibleProfiles.find((profile) => profile.id === 'movie') || this.visibleProfiles[0]
       if (!base) return
       const id = 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)
       this.profiles.push({
@@ -218,6 +241,8 @@ export default {
         id,
         label: 'New profile',
         target: '/Downloads',
+        order: this.nextOrder(),
+        hidden: false,
       })
       this.$nextTick(() => {
         const cards = this.$el.querySelectorAll('.mediafetch-profile-card')
@@ -225,12 +250,48 @@ export default {
         if (card) card.open = true
       })
     },
+    duplicateProfile(profile) {
+      const id = 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)
+      this.profiles.push({
+        ...JSON.parse(JSON.stringify(profile)),
+        id,
+        label: profile.label + ' copy',
+        order: this.nextOrder(),
+        hidden: false,
+      })
+    },
+    canMove(profile, direction) {
+      const index = this.visibleProfiles.findIndex((item) => item.id === profile.id)
+      const target = index + direction
+      return index >= 0 && target >= 0 && target < this.visibleProfiles.length
+    },
+    moveProfile(profile, direction) {
+      const ordered = this.visibleProfiles.slice()
+      const index = ordered.findIndex((item) => item.id === profile.id)
+      const target = index + direction
+      if (index < 0 || target < 0 || target >= ordered.length) return
+      const other = ordered[target]
+      const currentOrder = Number(ordered[index].order) || 0
+      const otherOrder = Number(other.order) || 0
+      if (currentOrder === otherOrder) {
+        ordered.forEach((item, position) => { item.order = (position + 1) * 10 })
+      } else {
+        ordered[index].order = otherOrder
+        other.order = currentOrder
+      }
+      this.profiles = [...this.profiles]
+    },
     deleteProfile(profile) {
-      if (!String(profile.id).startsWith('custom-')) {
-        helper.info(this.tr('Built-in profiles can be renamed but not deleted.'))
+      if (String(profile.id).startsWith('custom-')) {
+        this.profiles = this.profiles.filter((item) => item.id !== profile.id)
         return
       }
-      this.profiles = this.profiles.filter((item) => item.id !== profile.id)
+      profile.hidden = true
+      helper.info(this.tr('Profile hidden. Restore it below if needed.'))
+    },
+    restoreProfile(profile) {
+      profile.hidden = false
+      profile.order = this.nextOrder()
     },
     reload() {
       this.loading = true
@@ -420,9 +481,38 @@ export default {
     }
   }
 
-  .mediafetch-profile-delete {
+  .mediafetch-profile-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-top: 10px;
+
+    button {
+      padding: 6px 10px;
+    }
+  }
+
+  .mediafetch-profile-delete {
     color: var(--color-error);
+  }
+
+  .mediafetch-profiles-hidden {
+    margin: 16px 0;
+    padding: 12px;
+    border: 1px dashed var(--color-border);
+    border-radius: var(--border-radius-element, 8px);
+
+    h4 {
+      margin: 0 0 8px;
+    }
+  }
+
+  .mediafetch-hidden-profile {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
   }
 }
 </style>

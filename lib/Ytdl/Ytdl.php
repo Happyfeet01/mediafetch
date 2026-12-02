@@ -321,7 +321,7 @@ class Ytdl
         }
     }
 
-    public function markImported(array $imported): void
+    public function markImported(array $imported, bool $forceComplete = false): void
     {
         if (!$this->helper) {
             return;
@@ -330,7 +330,7 @@ class Ytdl
         if (count($imported) > 1) {
             $this->helper->setCurrentFilename(count($imported) . ' files');
         }
-        $this->helper->updateAllStatus(Helper::STATUS['COMPLETE'], true);
+        $this->helper->updateAllStatus(Helper::STATUS['COMPLETE'], !$forceComplete);
     }
 
     public function markImportFailed(): void

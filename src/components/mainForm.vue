@@ -58,6 +58,11 @@
             {{ tr('Start download') }}
           </actionButton>
         </div>
+        <div v-if="downloadType === 'ytdl'" class="download-profile-settings-bottom">
+          <button type="button" class="download-profile-settings" @click="openProfileSettings">
+            {{ tr('Open profile settings') }}
+          </button>
+        </div>
       </div>
       <searchInput
         v-else
@@ -100,7 +105,7 @@ export default {
         ? this.search_sites.map((site) => ({ ...site, label: site.name === 'sliderkz' ? t(APP_ID, 'Music (slider.kz)') : site.label }))
         : this.noOptions(),
       selectedProfile: "personal",
-      profileList: Object.values(this.settings?.settings?.profiles || {}),
+      profileList: Object.values(this.settings?.settings?.profiles || {}).filter((profile) => !profile.hidden),
       torrentNotice: t(APP_ID, 'Search results are supplied by external providers and are not verified by MediaFetch. BitTorrent downloads may also upload data to others. Users are responsible for complying with applicable laws and licenses.'),
     };
   },
@@ -115,6 +120,9 @@ export default {
     tr(message) { return t(APP_ID, message); },
     configureProfiles() {
       window.location.href = this.settings.settings.personal_url;
+    },
+    openProfileSettings() {
+      window.open(this.settings.settings.personal_url, '_blank', 'noopener');
     },
     profileChanged() {
       if (this.selectedProfile === "personal") {
@@ -233,13 +241,18 @@ export default {
   .download-profile-actions {
     margin: 8px 0 0;
   }
-  .download-profile-config {
+  .download-profile-config,
+  .download-profile-settings {
     padding: 6px 12px;
     border: 1px solid var(--color-border, #ccc);
     border-radius: var(--border-radius-element, 8px);
     background: var(--color-main-background, #fff);
     color: var(--color-main-text, #222);
     cursor: pointer;
+  }
+  .download-profile-settings-bottom {
+    flex: 1 1 100%;
+    margin-top: 8px;
   }
   .mediafetch-torrent-notice {
     flex: 1 1 100%;
