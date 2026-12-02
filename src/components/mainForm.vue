@@ -1,6 +1,7 @@
 <template>
   <form class="main-form" id="nc-vue-unified-form" :action="path">
     <input type="hidden" id="target" :value="dlPath" />
+    <input type="hidden" id="source" :value="sourcePath" />
     <div class="downloader-ip">
       <button type="button" :disabled="ipLoading" @click="checkIp">
         {{ ipLoading ? tr('Checking IP…') : tr('Check downloader IP') }}
@@ -32,6 +33,13 @@
         <textInput :placeholder="placeholder" :dataType="downloadType"></textInput>
         <div class="download-folder-row">
           <folderSettings :path="dlPath" :persist="false" @selected="dlPath = $event"></folderSettings>
+        </div>
+        <div v-if="downloadType === 'ytdl'" class="download-source-row">
+          <fileSettings :path="sourcePath" @selected="sourcePath = $event"></fileSettings>
+          <span v-if="sourcePath" class="download-source-path">{{ sourcePath }}</span>
+          <button v-if="sourcePath" type="button" class="download-source-clear" @click="sourcePath = ''">
+            {{ tr('Clear') }}
+          </button>
         </div>
         <div v-if="downloadType === 'ytdl'" class="download-preset-row">
           <label for="select-value-profile">{{ tr('Download profile') }}</label>
@@ -83,6 +91,7 @@ import actionButton from "./actionButton";
 import uploadFile from "./uploadFile";
 import { translate as t } from "@nextcloud/l10n";
 import folderSettings from "./folderSettings.vue";
+import fileSettings from "./fileSettings.vue";
 
 import helper from "../utils/helper";
 
@@ -97,6 +106,7 @@ export default {
       checkedValue: false,
       path: this.uris.aria2_url,
       dlPath: this.settings.settings.ncd_downloader_dir,
+      sourcePath: "",
       inputType: "download",
       downloadType: "aria2",
       placeholder: t(APP_ID, "Paste your http/magnet link here"),
@@ -115,6 +125,7 @@ export default {
     searchInput,
     uploadFile,
     folderSettings,
+    fileSettings,
   },
   methods: {
     tr(message) { return t(APP_ID, message); },
@@ -253,6 +264,19 @@ export default {
   .download-profile-settings-bottom {
     flex: 1 1 100%;
     margin-top: 8px;
+  }
+  .download-source-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    flex: 1 1 100%;
+  }
+  .download-source-path {
+    overflow-wrap: anywhere;
+    font-family: monospace;
+    font-size: 12px;
   }
   .mediafetch-torrent-notice {
     flex: 1 1 100%;

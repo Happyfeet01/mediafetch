@@ -300,6 +300,12 @@ final class DownloadProfiles
         if ($profile['split_chapters']) {
             $saved['split-chapters'] = '';
         }
+        if (($profile['parse_metadata'] ?? '') !== '') {
+            $saved['parse-metadata'] = $profile['parse_metadata'];
+        }
+        if (($profile['replace_metadata'] ?? '') !== '') {
+            $saved['replace-in-metadata'] = $profile['replace_metadata'];
+        }
 
         $saved['output'] = $profile['output_template'];
 
@@ -434,6 +440,8 @@ final class DownloadProfiles
         if (array_key_exists('hidden', $candidate)) {
             $profile['hidden'] = (bool) $candidate['hidden'];
         }
+        $profile['parse_metadata'] = self::metadataRule($candidate['parse_metadata'] ?? null, 'Parse metadata (FROM:TO)');
+        $profile['replace_metadata'] = self::metadataRule($candidate['replace_metadata'] ?? null, 'Replace metadata');
 
         // Keep the language profiles meaningful if a client sends nonsense.
         if ($id === 'language_video' && $profile['media'] === 'audio') {
@@ -456,6 +464,18 @@ final class DownloadProfiles
             || str_contains($value, '/') || str_contains($value, '\\')
             || str_contains($value, '..') || !str_contains($value, '%(ext)s')) {
             return $default;
+        }
+        return $value;
+    }
+
+    private static function metadataRule(mixed $value, string $label): string
+    {
+        if (!is_string($value)) {
+            return '';
+        }
+        $value = trim($value);
+        if (strlen($value) > 500 || str_contains($value, "\0")) {
+            return '';
         }
         return $value;
     }

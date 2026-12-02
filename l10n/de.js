@@ -268,5 +268,16 @@ OC.L10N.register("mediafetch", {
   "Hidden profiles": "Ausgeblendete Profile",
   "Restore profile": "Profil wiederherstellen",
   "Profile hidden. Restore it below if needed.": "Profil ausgeblendet. Bei Bedarf unten wiederherstellen.",
-  "Open profile settings": "Profil-Einstellungen öffnen"
+  "Open profile settings": "Profil-Einstellungen öffnen",
+  "Restore defaults": "Standardwerte wiederherstellen",
+  "Reset all profiles to their defaults? Custom profiles and profile changes will be removed.": "Alle Profile auf die Standardwerte zurücksetzen? Eigene Profile und Änderungen werden entfernt.",
+  "Profiles restored to defaults.": "Profile auf Standardwerte zurückgesetzt.",
+  "Metadata parser (FROM:TO)": "Metadaten-Parser (QUELLE:REGEL)",
+  "Metadata replacement (FIELD:REGEX:REPLACEMENT)": "Metadaten-Ersetzung (FELD:REGEX:ERSETZUNG)",
+  "Filename placeholders": "Dateinamen-Platzhalter",
+  "Use yt-dlp fields inside %(...)s, for example title, id, artist, album, uploader, channel, upload_date, release_year, playlist_index, section_number, section_title, section_start, section_end, resolution, height, width and ext.": "Verwenden Sie yt-dlp-Felder in %(...)s, zum Beispiel title, id, artist, album, uploader, channel, upload_date, release_year, playlist_index, section_number, section_title, section_start, section_end, resolution, height, width und ext.",
+  "Choose existing media file": "Vorhandene Mediendatei wählen",
+  "Choose an existing media file": "Eine vorhandene Mediendatei wählen",
+  "Use this file": "Diese Datei verwenden",
+  "Clear": "Leeren"
 }, "nplurals=2; plural=(n != 1);");

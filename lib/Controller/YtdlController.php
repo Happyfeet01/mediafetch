@@ -10,6 +10,7 @@ use OCA\NCDownloader\Tools\Helper;
 use OCA\NCDownloader\Ytdl\Ytdl;
 use OCA\NCDownloader\Ytdl\DownloadPresets;
 use OCA\NCDownloader\Ytdl\DownloadProfiles;
+use OCA\NCDownloader\Ytdl\ExistingMedia;
 use OCA\NCDownloader\Ytdl\MetadataRules;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\JSONResponse;
@@ -154,6 +155,11 @@ class YtdlController extends Controller
      */
     public function Download(?string $url = null, ?string $extension = null)
     {
+        $source = trim((string) ($this->request->getParam('source') ?? ''));
+        if ($source !== '') {
+            return $this->downloadExisting($source);
+        }
+
         $url = $url ?? $this->request->getParam('url') ?? $this->request->getParam('text-input-value');
         $preset = (string) ($this->request->getParam('preset') ?? DownloadPresets::PERSONAL);
         if (!DownloadPresets::isValid($preset)) {
@@ -259,6 +265,78 @@ class YtdlController extends Controller
         return new JSONResponse($this->executeYtdlDownload($yt, $url, $targetPath, $profileId !== '' ? $profileId : null, $deleteOriginal));
     }
 
+    private function downloadExisting(string $source): JSONResponse
+    {
+        $source = trim(str_replace('\\', '/', $source));
+        if ($source === '' || $source[0] !== '/' || str_contains($source, '..') || str_contains($source, "\0")) {
+            return new JSONResponse(['error' => 'Invalid existing-file path.'], 400);
+        }
+
+        $profileId = (string) ($this->request->getParam('profile') ?? '');
+        if ($profileId === '' || $profileId === 'personal') {
+            return new JSONResponse(['error' => 'Choose a profile for the existing file.'], 400);
+        }
+        $profile = DownloadProfiles::get($this->uid, $profileId);
+        if ($profile === null) {
+            return new JSONResponse(['error' => 'Unknown download profile.'], 400);
+        }
+
+        $overrides = $this->request->getParam('overrides');
+        if (is_string($overrides) && $overrides !== '') {
+            $decoded = json_decode($overrides, true);
+            $overrides = is_array($decoded) ? $decoded : [];
+        } elseif (!is_array($overrides)) {
+            $overrides = [];
+        }
+
+        $targetParam = $this->request->getParam('target');
+        $target = $targetParam !== null ? DownloadProfiles::normalizeTarget($targetParam) : $profile['target'];
+        if ($target === null) {
+            return new JSONResponse(['error' => 'Invalid download folder.'], 400);
+        }
+
+        try {
+            $folder = \OC::$server->get(\OCP\Files\IRootFolder::class)->getUserFolder($this->uid);
+            $node = $folder->get(ltrim($source, '/'));
+            if (!$node instanceof \OCP\Files\File) {
+                return new JSONResponse(['error' => 'The selected source is not a file.'], 400);
+            }
+            $local = $node->getStorage()->getLocalFile($node->getInternalPath());
+            if ($local === false || !is_file($local)) {
+                return new JSONResponse(['error' => 'This file is not locally available for processing.'], 400);
+            }
+        } catch (\Throwable $e) {
+            return new JSONResponse(['error' => 'The selected source file could not be read.'], 400);
+        }
+
+        $processor = new ExistingMedia($this->mediaImporter, $this->logger);
+        $result = $processor->process($this->uid, $local, $source, $profile, $target, $profileId, $overrides);
+        if (!isset($result['error'])) {
+            $this->notifyDownload((string) ($result['message'] ?? 'Existing file processed'), $target);
+        }
+        return new JSONResponse($result);
+    }
+
+    private function notifyDownload(string $message, string $targetPath): void
+    {
+        try {
+            $manager = \OC::$server->get(\OCP\Notification\IManager::class);
+            $notification = $manager->createNotification();
+            $notification
+                ->setApp('mediafetch')
+                ->setUser($this->uid)
+                ->setDateTime(new \DateTime())
+                ->setObject('download', (string) microtime(true))
+                ->setSubject('finished', [
+                    'message' => $message,
+                    'link' => $this->urlGenerator->linkToRouteAbsolute('files.view.index', ['dir' => $targetPath]),
+                ]);
+            $manager->notify($notification);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Could not send MediaFetch notification: ' . $e->getMessage(), ['app' => 'mediafetch']);
+        }
+    }
+
     private function isWorkspaceRootMedia(string $workspace, string $source): bool
     {
         $workspaceReal = realpath($workspace);
@@ -359,10 +437,12 @@ class YtdlController extends Controller
                     $yt->markImported($salvaged, true);
                     $this->mediaImporter->cleanupWorkspace($workspace);
                     $names = array_values(array_map(static fn(array $item): string => (string) $item['name'], $salvaged));
+                    $message = count($names) === 1
+                        ? sprintf('Added %s to Nextcloud', $names[0])
+                        : sprintf('Added %d files to Nextcloud', count($names));
+                    $this->notifyDownload($message, $targetPath);
                     return [
-                        'message' => count($names) === 1
-                            ? sprintf('Added %s to Nextcloud', $names[0])
-                            : sprintf('Added %d files to Nextcloud', count($names)),
+                        'message' => $message,
                         'file' => $names[0] ?? '',
                         'files' => $names,
                         'path' => $targetPath,
@@ -377,6 +457,7 @@ class YtdlController extends Controller
                 );
             }
 
+            $this->notifyDownload('Download failed: ' . (string) $resp['error'], $targetPath);
             return $resp;
         }
 
@@ -412,10 +493,12 @@ class YtdlController extends Controller
         }
 
         $names = array_values(array_map(static fn(array $item): string => (string) $item['name'], $imported));
+        $message = count($names) === 1
+            ? sprintf('Added %s to Nextcloud', $names[0])
+            : sprintf('Added %d files to Nextcloud', count($names));
+        $this->notifyDownload($message, $targetPath);
         return [
-            'message' => count($names) === 1
-                ? sprintf('Added %s to Nextcloud', $names[0])
-                : sprintf('Added %d files to Nextcloud', count($names)),
+            'message' => $message,
             'file' => $names[0] ?? '',
             'files' => $names,
             'path' => $targetPath,

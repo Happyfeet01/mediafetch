@@ -1,0 +1,259 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\NCDownloader\Ytdl;
+
+use OCA\NCDownloader\Db\Helper as DbHelper;
+use OCA\NCDownloader\Files\MediaImporter;
+use OCA\NCDownloader\Tools\Helper;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\Process\Process;
+
+/**
+ * Split/extract an existing local media file using ffmpeg. This does not use
+ * yt-dlp; it is for files that already exist in the user's Nextcloud storage.
+ */
+final class ExistingMedia
+{
+    public function __construct(
+        private MediaImporter $importer,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    public function process(
+        string $uid,
+        string $localPath,
+        string $displaySource,
+        array $profile,
+        string $targetPath,
+        string $profileId,
+        array $overrides = [],
+    ): array {
+        $applied = DownloadProfiles::apply([], $profile, $overrides);
+        $profile = $applied['profile'];
+        $probe = $this->probe($localPath);
+        $chapters = $this->chapters($probe);
+        $media = $profile['media'] === 'audio' ? 'audio' : 'video';
+        $sourceExt = strtolower(pathinfo($localPath, PATHINFO_EXTENSION));
+        $audioFormat = in_array($profile['audio_format'], ['mp3', 'm4a', 'opus', 'flac'], true)
+            ? $profile['audio_format'] : 'mp3';
+        $ext = $media === 'audio' ? $audioFormat : ($sourceExt !== '' ? $sourceExt : 'mp4');
+        $split = (bool) $profile['split_chapters'] && $chapters !== [];
+        $fields = $this->baseFields($localPath, $probe, $ext);
+
+        $workspace = $this->importer->createWorkspace($uid);
+        $outputs = [];
+
+        try {
+            if ($split) {
+                foreach ($chapters as $index => $chapter) {
+                    $start = (float) ($chapter['start_time'] ?? 0);
+                    $end = (float) ($chapter['end_time'] ?? 0);
+                    if ($end <= $start && isset($chapters[$index + 1])) {
+                        $end = (float) ($chapters[$index + 1]['start_time'] ?? $start);
+                    }
+                    $duration = max(0.1, $end - $start);
+                    $chapterFields = $fields;
+                    $chapterFields['section_number'] = $index + 1;
+                    $chapterFields['section_title'] = (string) ($chapter['tags']['title'] ?? 'Chapter ' . ($index + 1));
+                    $chapterFields['section_start'] = number_format($start, 3, '.', '');
+                    $chapterFields['section_end'] = number_format($end, 3, '.', '');
+                    $name = $this->render($profile['chapter_template'], $chapterFields, $ext, 'Chapter ' . ($index + 1));
+                    $subfolder = trim((string) $profile['subfolder']);
+                    if ($subfolder !== '') {
+                        $subfolder = $this->render($subfolder, $chapterFields, '', '');
+                        $subfolder = trim(preg_replace('#[/\\\\]+#', '-', $subfolder), " .\t\n\r\0\x0B");
+                    }
+                    $relative = $subfolder !== '' ? $subfolder . '/' . $name : $name;
+                    $outputs[] = [
+                        'relative' => $relative,
+                        'start' => $start,
+                        'duration' => $duration,
+                    ];
+                }
+            } else {
+                $name = $this->render($profile['output_template'], $fields, $ext, pathinfo($localPath, PATHINFO_FILENAME));
+                $outputs[] = ['relative' => $name, 'start' => null, 'duration' => null];
+            }
+
+            $ffmpeg = Helper::findBinaryPath('ffmpeg') ?: '/usr/bin/ffmpeg';
+            $created = [];
+            foreach ($outputs as $output) {
+                $relative = $output['relative'];
+                $destination = $workspace . '/' . $relative;
+                $directory = dirname($destination);
+                if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+                    throw new \RuntimeException('Could not create the output folder.');
+                }
+
+                $args = [$ffmpeg, '-y', '-hide_banner', '-loglevel', 'error'];
+                if ($output['start'] !== null) {
+                    $args[] = '-ss';
+                    $args[] = (string) $output['start'];
+                    $args[] = '-t';
+                    $args[] = (string) $output['duration'];
+                }
+                $args[] = '-i';
+                $args[] = $localPath;
+                if ($media === 'audio') {
+                    $args[] = '-vn';
+                    $codec = match ($audioFormat) {
+                        'm4a' => 'aac',
+                        'opus' => 'libopus',
+                        'flac' => 'flac',
+                        default => 'libmp3lame',
+                    };
+                    $args[] = '-c:a';
+                    $args[] = $codec;
+                    $args[] = '-q:a';
+                    $args[] = (string) ($profile['audio_quality'] !== '' ? $profile['audio_quality'] : '0');
+                } else {
+                    $args[] = '-map';
+                    $args[] = '0';
+                    $args[] = '-c';
+                    $args[] = 'copy';
+                }
+                $args[] = $destination;
+
+                $process = new Process($args);
+                $process->setTimeout(60 * 60 * 10);
+                $process->run();
+                if (!$process->isSuccessful()) {
+                    throw new \RuntimeException($process->getErrorOutput() ?: 'ffmpeg failed');
+                }
+                if (is_file($destination)) {
+                    $created[] = $relative;
+                }
+            }
+
+            $imported = $this->importer->importWorkspace($uid, $workspace, $targetPath);
+            $this->importer->cleanupWorkspace($workspace);
+        } catch (\Throwable $e) {
+            $this->importer->cleanupWorkspace($workspace);
+            $this->logger->error('Existing media processing failed: ' . $e->getMessage(), ['app' => 'mediafetch']);
+            return ['error' => 'Could not process the existing file: ' . $e->getMessage()];
+        }
+
+        if ($imported === []) {
+            return ['error' => 'No output files were created from the existing file.'];
+        }
+
+        $names = array_values(array_map(static fn(array $item): string => (string) $item['name'], $imported));
+        $label = count($names) === 1 ? $names[0] : count($names) . ' files';
+        $gid = Helper::generateGID('existing|' . $uid . '|' . microtime(true));
+        $db = new DbHelper();
+        $db->insert([
+            'uid' => $uid,
+            'gid' => $gid,
+            'type' => Helper::DOWNLOADTYPE['YOUTUBE-DL'],
+            'filename' => $label,
+            'status' => Helper::STATUS['COMPLETE'],
+            'timestamp' => time(),
+            'speed' => 'Existing file',
+            'progress' => '100.0%',
+            'data' => serialize([
+                'link' => $displaySource,
+                'path' => $targetPath,
+                'profile' => $profileId,
+                'existing' => true,
+                'finished_at' => time(),
+            ]),
+        ]);
+
+        return [
+            'message' => count($names) === 1
+                ? sprintf('Added %s to Nextcloud', $names[0])
+                : sprintf('Added %d files to Nextcloud', count($names)),
+            'file' => $names[0] ?? '',
+            'files' => $names,
+            'path' => $targetPath,
+        ];
+    }
+
+    private function probe(string $path): array
+    {
+        $ffprobe = Helper::findBinaryPath('ffprobe') ?: '/usr/bin/ffprobe';
+        $process = new Process([
+            $ffprobe, '-v', 'error', '-print_format', 'json',
+            '-show_chapters', '-show_format', '-show_streams', $path,
+        ]);
+        $process->setTimeout(300);
+        $process->run();
+        if (!$process->isSuccessful()) {
+            throw new \RuntimeException($process->getErrorOutput() ?: 'ffprobe failed');
+        }
+        $data = json_decode($process->getOutput(), true);
+        return is_array($data) ? $data : [];
+    }
+
+    private function chapters(array $probe): array
+    {
+        $chapters = $probe['chapters'] ?? [];
+        return is_array($chapters) ? array_values(array_filter($chapters, static fn($c): bool => is_array($c))) : [];
+    }
+
+    private function baseFields(string $path, array $probe, string $ext): array
+    {
+        $tags = is_array($probe['format']['tags'] ?? null) ? $probe['format']['tags'] : [];
+        $title = (string) ($tags['title'] ?? pathinfo($path, PATHINFO_FILENAME));
+        $date = (string) ($tags['date'] ?? $tags['creation_time'] ?? '');
+        $year = preg_match('/\d{4}/', $date, $m) ? $m[0] : '';
+        $width = 0;
+        $height = 0;
+        foreach (($probe['streams'] ?? []) as $stream) {
+            if (($stream['codec_type'] ?? '') === 'video') {
+                $width = (int) ($stream['width'] ?? 0);
+                $height = (int) ($stream['height'] ?? 0);
+                break;
+            }
+        }
+        return [
+            'title' => $title,
+            'id' => pathinfo($path, PATHINFO_FILENAME),
+            'artist' => (string) ($tags['artist'] ?? ''),
+            'album' => (string) ($tags['album'] ?? ''),
+            'uploader' => (string) ($tags['artist'] ?? $tags['album_artist'] ?? ''),
+            'channel' => (string) ($tags['album_artist'] ?? ''),
+            'upload_date' => $date,
+            'release_year' => $year,
+            'playlist_index' => '',
+            'resolution' => $height > 0 ? $height . 'p' : '',
+            'height' => $height > 0 ? (string) $height : '',
+            'width' => $width > 0 ? (string) $width : '',
+            'ext' => $ext,
+        ];
+    }
+
+    private function render(string $template, array $fields, string $ext, string $fallback): string
+    {
+        $value = preg_replace_callback(
+            '/%\(([a-zA-Z0-9_]+)\)(?:\.(\d+))?s/',
+            static function (array $match) use ($fields): string {
+                $field = $fields[$match[1]] ?? '';
+                $limit = isset($match[2]) ? (int) $match[2] : 0;
+                return $limit > 0 ? substr((string) $field, 0, $limit) : (string) $field;
+            },
+            $template
+        ) ?? $template;
+        $value = preg_replace_callback(
+            '/%\(([a-zA-Z0-9_]+)\)0?(\d*)d/',
+            static function (array $match) use ($fields): string {
+                $field = (string) ($fields[$match[1]] ?? '');
+                $width = (int) ($match[2] ?? 0);
+                return $width > 0 ? str_pad($field, $width, '0', STR_PAD_LEFT) : $field;
+            },
+            $value
+        ) ?? $value;
+        $value = preg_replace('/%\([^)]+\)[sd]/', '', $value) ?? '';
+        $value = trim(str_replace(["/", "\\", "\0", '..'], '-', $value), " .\t\n\r");
+        if ($value === '') {
+            $value = $fallback !== '' ? $fallback : 'media';
+        }
+        if ($ext !== '' && !str_ends_with(strtolower($value), '.' . strtolower($ext))) {
+            $value .= '.' . $ext;
+        }
+        return mb_substr($value, 0, 240);
+    }
+}

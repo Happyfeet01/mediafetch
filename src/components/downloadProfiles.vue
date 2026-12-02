@@ -151,7 +151,20 @@
               <input v-model="profile.keep_original" type="checkbox" />
               <span>{{ tr('Keep unsplit original') }}</span>
             </label>
+            <label class="mediafetch-profile-wide">
+              {{ tr('Metadata parser (FROM:TO)') }}
+              <input v-model.trim="profile.parse_metadata" type="text" placeholder="%(title)s:(?P<artist>.+?) - (?P<title>.+)" />
+            </label>
+            <label class="mediafetch-profile-wide">
+              {{ tr('Metadata replacement (FIELD:REGEX:REPLACEMENT)') }}
+              <input v-model.trim="profile.replace_metadata" type="text" placeholder="title:old:new" />
+            </label>
           </fieldset>
+          <details class="mediafetch-placeholder-help">
+            <summary>{{ tr('Filename placeholders') }}</summary>
+            <p>{{ tr('Use yt-dlp fields inside %(...)s, for example title, id, artist, album, uploader, channel, upload_date, release_year, playlist_index, section_number, section_title, section_start, section_end, resolution, height, width and ext.') }}</p>
+            <code>%(title)s - %(section_number)03d - %(section_title)s.%(ext)s</code>
+          </details>
 
           <p class="mediafetch-profiles-note">
             {{ tr('Profiles are stored per user. Advanced yt-dlp settings remain available for options not covered here.') }}
@@ -180,6 +193,9 @@
       </button>
       <button type="button" :disabled="saving || loading" @click="save">
         {{ saving ? tr('Saving…') : tr('Save profiles') }}
+      </button>
+      <button type="button" :disabled="saving || loading" @click="restoreDefaults">
+        {{ tr('Restore defaults') }}
       </button>
       <button type="button" :disabled="saving || loading" @click="reload">
         {{ tr('Discard changes') }}
@@ -304,6 +320,29 @@ export default {
         .setErrorHandler(() => {
           this.loading = false
           helper.error(this.tr('Could not load download profiles.'))
+        })
+        .send()
+    },
+    restoreDefaults() {
+      if (this.saving) return
+      if (!window.confirm(this.tr('Reset all profiles to their defaults? Custom profiles and profile changes will be removed.'))) {
+        return
+      }
+      this.saving = true
+      helper.httpClient(helper.generateUrl('/apps/mediafetch/profiles/save'))
+        .setData({ profiles: '[]' })
+        .setHandler((response) => {
+          this.saving = false
+          if (!response || response.error) {
+            helper.error(response?.error ? this.tr(response.error) : this.tr('Could not save download profiles.'))
+            return
+          }
+          this.profiles = this.normalizeProfiles(response.profiles || {})
+          helper.info(this.tr('Profiles restored to defaults.'))
+        })
+        .setErrorHandler(() => {
+          this.saving = false
+          helper.error(this.tr('Could not save download profiles.'))
         })
         .send()
     },

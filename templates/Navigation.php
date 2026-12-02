@@ -58,6 +58,25 @@ $downloadsList = [
         <?php endforeach; ?>
     </ul>
 
+    <?php if (!empty($_['recent'])): ?>
+        <div id="mediafetch-recent" class="mediafetch-recent">
+            <h3><?php p($l->t('Recent downloads')); ?></h3>
+            <ul>
+                <?php foreach ($_['recent'] as $item): ?>
+                    <li>
+                        <a href="#" class="mediafetch-recent-link"
+                           data-url="<?php p($item['link']); ?>"
+                           data-profile="<?php p($item['profile']); ?>"
+                           data-path="<?php p($item['path']); ?>"
+                           title="<?php p($item['link']); ?>">
+                            <?php p(mb_strimwidth($item['label'], 0, 70, '…')); ?>
+                        </a>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+
     <div id="app-settings">
         <div id="app-settings-header">
             <button name="app settings" class="settings-button" data-apps-slide-toggle="#app-settings-content">

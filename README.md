@@ -12,6 +12,10 @@ It continues the NCDownloader / Net loader codebase with support for current Nex
 - yt-dlp playlist handling with per-item import into Nextcloud after post-processing
 - Optional yt-dlp chapter splitting, including one audio file per chapter
 - Editable download profiles for music, movies, education, language and entertainment, with per-profile folders, quality, formats, naming and splitting
+- Duplicate, reorder, rename, hide/delete and restore-default profile actions
+- Process an existing Nextcloud media file with ffmpeg when it contains chapter metadata
+- Server and in-page completion notifications, plus a Recent downloads sidebar for reusing links
+- Import completed chapter files incrementally while ffmpeg is still processing
 - Live download status for active yt-dlp and aria2 jobs
 - Complete and failed download history
 - Cancel actions for active yt-dlp and aria2 downloads
@@ -197,7 +201,19 @@ The settings page uses responsive fields on mobile devices. The main download fo
 
 The download form uses a **Download profile** selector. Built-in profiles are **Music**, **Movie**, **Education**, **Language (video)**, **Language (audio)** and **Entertainment**. Each profile supplies a target folder, media type, quality, format, whole-file and chapter naming, chapter splitting, per-video subfolder, playlist handling, metadata, subtitles and unsplit-original choice. Profiles are editable per user in Personal Settings → Download profiles. The target-folder picker in the download form overrides the profile folder for one download.
 
-Profiles are server-validated; ids and labels are fixed. The older per-download preset ids remain accepted for previously queued or re-downloaded items.
+Profiles are server-validated. The editor supports renaming, duplicating, reordering, hiding/deleting and restoring all defaults. The older per-download preset ids remain accepted for previously queued or re-downloaded items.
+
+### Existing files as a source
+
+For an already downloaded MP4/MKV/WebM with embedded chapter metadata, choose **Choose existing media file** in the yt-dlp form. MediaFetch uses ffprobe to detect chapters and ffmpeg to extract audio or split video without re-downloading. If the file has no chapters, the profile's whole-file extraction/copy is used. The source file must be locally available to Nextcloud; remote/external storage that cannot provide a local path is rejected.
+
+### Recent downloads and notifications
+
+The left sidebar lists recent yt-dlp downloads; click an entry to load its URL and profile into the form. Completion, partial salvage and failure events produce a Nextcloud notification with a link to the target folder; the open page also receives its normal toast/banner.
+
+### Filename placeholders
+
+Profile naming fields accept yt-dlp output placeholders, including `%(title)s`, `%(id)s`, `%(artist)s`, `%(album)s`, `%(uploader)s`, `%(channel)s`, `%(upload_date)s`, `%(release_year)s`, `%(playlist_index)s`, `%(section_number)03d`, `%(section_title)s`, `%(section_start)s`, `%(section_end)s`, `%(resolution)s`, `%(height)s`, `%(width)s` and `%(ext)s`. The profile editor includes a placeholder reference and optional `parse-metadata`/`replace-in-metadata` rules.
 
 For music downloads, **Filename template (`output`)** and **Artist and title parsing rule (`parse-metadata`)** remain separate settings. A typical `parse-metadata` rule is `%(title)s:(?P<artist>.+?) - (?P<title>.+)`; a filename template such as `%(artist)s - %(title)s.%(ext)s` belongs only in `output`.
 

@@ -85,6 +85,39 @@ class Helper
         return $result->fetchAllAssociative();
     }
 
+    public function getRecentByUid(string $uid, int $limit = 8): array
+    {
+        $qb = $this->conn->getQueryBuilder()
+            ->select('gid', 'filename', 'timestamp', 'status', 'data')
+            ->from($this->table)
+            ->where('uid = :uid')
+            ->andWhere('type = :type')
+            ->orderBy('timestamp', 'DESC')
+            ->setMaxResults(max(1, min(50, $limit)));
+        $qb->setParameter('uid', $uid, IQueryBuilder::PARAM_STR);
+        $qb->setParameter('type', ToolsHelper::DOWNLOADTYPE['YOUTUBE-DL'], IQueryBuilder::PARAM_INT);
+
+        $rows = $qb->executeQuery()->fetchAllAssociative();
+        $recent = [];
+        foreach ($rows as $row) {
+            $extra = isset($row['data']) ? $this->getExtra($row['data']) : [];
+            if (!is_array($extra) || empty($extra['link'])) {
+                continue;
+            }
+            $filename = (string) ($row['filename'] ?? '');
+            $recent[] = [
+                'gid' => (string) ($row['gid'] ?? ''),
+                'label' => $filename !== '' ? $filename : (string) $extra['link'],
+                'link' => (string) $extra['link'],
+                'path' => (string) ($extra['path'] ?? ''),
+                'profile' => (string) ($extra['profile'] ?? ''),
+                'status' => (int) ($row['status'] ?? 0),
+                'timestamp' => (int) ($row['timestamp'] ?? 0),
+            ];
+        }
+        return $recent;
+    }
+
     public function getYtdlByUidAndStatus($uid, array $statuses): array
     {
         if ($statuses === []) {

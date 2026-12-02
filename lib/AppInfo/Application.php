@@ -7,6 +7,7 @@ use OCA\NCDownloader\Db\Settings;
 use OCA\NCDownloader\Files\Aria2DownloadScanner;
 use OCA\NCDownloader\Files\MediaImporter;
 use OCA\NCDownloader\Http\Client;
+use OCA\NCDownloader\Notification\Notifier;
 use OCA\NCDownloader\Tools\Helper;
 use OCA\NCDownloader\Ytdl\Ytdl;
 use OCP\App\IAppManager;
@@ -31,6 +32,8 @@ class Application extends App implements IBootstrap
 
     public function register(IRegistrationContext $context): void
     {
+        $context->registerNotifierService(Notifier::class);
+
         $context->registerService(Client::class, function () {
             return Client::create(['ipv4' => true]);
         });

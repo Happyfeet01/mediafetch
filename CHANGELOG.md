@@ -11,6 +11,10 @@ All notable changes to MediaFetch will be documented in this file.
 - Optional yt-dlp chapter splitting, including one audio file per chapter, with automatic chapter naming, an optional per-video subfolder and an optional unsplit original.
 - Editable download profiles for Music, Movie, Education, Language (video), Language (audio) and Entertainment, with per-profile target folder, quality, format, naming, split, playlist, metadata and subtitle settings.
 - Per-download target-folder selection for yt-dlp downloads.
+- Profile duplication, ordering, hiding/deletion and restore-default actions.
+- Existing local media as a chapter-aware source using ffprobe/ffmpeg.
+- Incremental chapter imports, Nextcloud completion notifications and a Recent downloads sidebar.
+- Expanded filename placeholder reference and per-profile metadata parsing/replacement.
 
 ### Fixed
 
