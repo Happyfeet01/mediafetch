@@ -411,6 +411,13 @@ class Ytdl
             if (!in_array(strtolower($file->getExtension()), $allowed, true)) {
                 continue;
             }
+            // Never copy the root source file while yt-dlp/ffmpeg is still using
+            // it for extraction or chapter splitting. Only incremental-import
+            // completed files inside the per-video subfolder.
+            $relative = ltrim(substr($path, strlen(rtrim($this->downloadDir, '/'))), '/');
+            if (!str_contains($relative, '/')) {
+                continue;
+            }
             if (isset($this->reportedFiles[$path])) {
                 continue;
             }
