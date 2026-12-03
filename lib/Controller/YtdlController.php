@@ -456,6 +456,34 @@ class YtdlController extends Controller
         ], true);
     }
 
+    private function hasNonRootMedia(string $workspace): bool
+    {
+        if (!is_dir($workspace)) {
+            return false;
+        }
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($workspace, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::LEAVES_ONLY
+        );
+        $allowed = ['mp4', 'mkv', 'webm', 'm4a', 'mp3', 'opus', 'flac', 'ogg', 'vtt', 'srt', 'ass'];
+        foreach ($iterator as $file) {
+            if (!$file->isFile() || $file->isLink()) {
+                continue;
+            }
+            $path = $file->getPathname();
+            $relative = ltrim(substr($path, strlen(rtrim($workspace, '/'))), '/');
+            if (!str_contains($relative, '/')
+                || str_contains($path, '/.cache/')
+                || str_contains($path, '/.mediafetch')) {
+                continue;
+            }
+            if (in_array(strtolower($file->getExtension()), $allowed, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private function removeWorkspaceRootMedia(string $workspace): void
     {
         foreach (glob($workspace . '/*') ?: [] as $file) {
@@ -486,7 +514,8 @@ class YtdlController extends Controller
             }
 
             if ($deleteOriginal && $this->isWorkspaceRootMedia($workspace, $source)) {
-                @unlink($source);
+                // Keep the root source until yt-dlp/ffmpeg has finished. The
+                // final cleanup removes it only when chapter outputs exist.
                 return;
             }
 
@@ -520,7 +549,7 @@ class YtdlController extends Controller
             $yt->setCompletedFileHandler(null);
         }
 
-        if ($deleteOriginal) {
+        if ($deleteOriginal && $this->hasNonRootMedia($workspace)) {
             $this->removeWorkspaceRootMedia($workspace);
         }
 

@@ -17,6 +17,7 @@ All notable changes to MediaFetch will be documented in this file.
 - Expanded filename placeholder reference and per-profile metadata parsing/replacement.
 - YouTube cookies-file support, a Recent Downloads tab with counts, and filtering of thumbnails/non-media workspace files.
 - YouTube radio/watch links no longer expand into the generated 60+ video mix.
+- No-chapter sources keep and import the single whole file instead of removing the only output while yt-dlp is still processing.
 
 ### Fixed
 

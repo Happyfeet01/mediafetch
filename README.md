@@ -225,7 +225,7 @@ For music downloads, **Filename template (`output`)** and **Artist and title par
 
 Chapter splitting is optional and can be enabled in a profile or by adding `split-chapters` in the personal advanced options. Split files are imported into the chosen Nextcloud folder. The source must provide chapter metadata, for example YouTube chapters or timestamped description chapters.
 
-A profile can place chapters in a per-video subfolder and either keep or remove the unsplit original. Music/audio profiles remove the unsplit intermediate by default. With an empty subfolder the unsplit original is kept because chapter and original files share the same folder. For frame-accurate cuts, also enable `force-keyframes-at-cuts` in the advanced options; this re-encodes around chapter boundaries and is slower.
+A profile can place chapters in a per-video subfolder and either keep or remove the unsplit original. Music/audio profiles remove the unsplit intermediate by default when chapter files exist. With an empty subfolder the unsplit original is kept because chapter and original files share the same folder. A source with **no chapter metadata** cannot be split; the profile produces one whole audio/video file. For a long audio source, the full audio conversion may run for many minutes before chapter files appear; incremental imports can only start after yt-dlp/ffmpeg creates those files. For frame-accurate cuts, also enable `force-keyframes-at-cuts` in the advanced options; this re-encodes around chapter boundaries and is slower.
 
 ### BitTorrent seeding preference
 
