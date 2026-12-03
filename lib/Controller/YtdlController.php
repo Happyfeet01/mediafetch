@@ -153,6 +153,70 @@ class YtdlController extends Controller
     /**
      * @NoAdminRequired
      */
+    public function Recent(): JSONResponse
+    {
+        $rows = array_slice($this->dbconn->getYtdlByUid($this->uid), 0, 20);
+        $data = [];
+        foreach ($rows as $row) {
+            $status = (int) ($row['status'] ?? Helper::STATUS['ACTIVE']);
+            $extra = isset($row['data']) ? $this->dbconn->getExtra($row['data']) : [];
+            if (!is_array($extra)) {
+                $extra = [];
+            }
+            if ((string) ($row['filename'] ?? '') === 'Preparing download…'
+                && in_array($status, [Helper::STATUS['COMPLETE'], Helper::STATUS['ERROR']], true)) {
+                continue;
+            }
+            $data[] = $row;
+        }
+
+        if ($data === []) {
+            return new JSONResponse([]);
+        }
+
+        $resp = ['title' => [], 'row' => []];
+        foreach ($data as $value) {
+            $extra = isset($value['data']) ? $this->dbconn->getExtra($value['data']) : [];
+            if (!is_array($extra)) {
+                $extra = [];
+            }
+            $folder = (string) ($extra['path'] ?? $this->downloadDir);
+            $folderLink = $this->urlGenerator->linkToRoute('files.view.index', ['dir' => $folder]);
+            $safeFilename = htmlspecialchars((string) ($value['filename'] ?? 'unknown'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $filename = sprintf('<a class="download-file-folder" href="%s">%s</a>', htmlspecialchars($folderLink, ENT_QUOTES, 'UTF-8'), $safeFilename);
+            $link = htmlspecialchars((string) ($extra['link'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $filesize = htmlspecialchars((string) ($value['filesize'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $timestamp = isset($value['timestamp']) ? date("Y-m-d H:i:s", (int) $value['timestamp']) : '';
+            $fileInfo = sprintf('<div class="ncd-file-info"><button id="icon-clipboard" class="icon-clipboard" data-text="%s"></button> %s | %s</div>', $link, $filesize, $timestamp);
+            $status = (int) ($value['status'] ?? Helper::STATUS['ACTIVE']);
+            $statusText = $this->statusLabel($status);
+            if ($status === Helper::STATUS['ACTIVE']
+                && (float) rtrim((string) ($value['progress'] ?? '0%'), '%') >= 100) {
+                $statusText = $this->l10n->t('Processing…');
+            }
+            $tmp = [];
+            $tmp['filename'] = [$filename, $fileInfo];
+            $tmp['speed'] = explode("|", (string) ($value['speed'] ?? ''));
+            $tmp['progress'] = (string) ($value['progress'] ?? '0%');
+            $tmp['status'] = $statusText;
+            $tmp['actions'] = [];
+            if (in_array($status, [Helper::STATUS['ACTIVE'], Helper::STATUS['WAITING']], true) && !empty($extra['pid'])) {
+                $tmp['actions'][] = [
+                    'name' => 'cancel',
+                    'path' => $this->urlGenerator->linkToRoute('mediafetch.Ytdl.Delete'),
+                ];
+            }
+            $tmp['data_gid'] = (string) ($value['gid'] ?? '');
+            $resp['row'][] = $tmp;
+        }
+        $resp['title'] = ['filename', 'speed', 'progress', 'status', 'actions'];
+        $resp['counter'] = ['recent' => count($data), 'ytdl' => count($data)];
+        return new JSONResponse($resp);
+    }
+
+    /**
+     * @NoAdminRequired
+     */
     public function Download(?string $url = null, ?string $extension = null)
     {
         $source = trim((string) ($this->request->getParam('source') ?? ''));
@@ -401,6 +465,9 @@ class YtdlController extends Controller
                     $targetPath,
                     false
                 );
+                if (!empty($item['skipped'])) {
+                    return;
+                }
                 $directImported[$source] = $item;
                 $yt->markCurrentImported($source, (string) $item['name']);
             } catch (\Throwable $e) {
@@ -420,6 +487,12 @@ class YtdlController extends Controller
 
         if ($deleteOriginal) {
             $this->removeWorkspaceRootMedia($workspace);
+        }
+
+        if (isset($resp['error'])
+            && (stripos((string) $resp['error'], 'Sign in to confirm') !== false
+                || stripos((string) $resp['error'], 'not a bot') !== false)) {
+            $resp['error'] = 'YouTube requires authentication for this video. Upload a cookies.txt file to Nextcloud Files and set Personal Settings → MediaFetch → YouTube cookies file (Nextcloud path).';
         }
 
         $alreadyImportedSources = array_keys($directImported);

@@ -51,6 +51,15 @@ final class MediaImporter
         return $workspace;
     }
 
+    private const IMPORTABLE_EXTENSIONS = [
+        'mp4', 'mkv', 'webm', 'mov', 'm4v', 'mp3', 'm4a', 'opus', 'flac', 'ogg', 'vtt', 'srt', 'ass',
+    ];
+
+    private function isImportable(string $path): bool
+    {
+        return in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::IMPORTABLE_EXTENSIONS, true);
+    }
+
     /**
      * Import one completed yt-dlp file while the surrounding playlist job may
      * still be running. By default the temporary source is kept so yt-dlp can
@@ -80,6 +89,17 @@ final class MediaImporter
         $sourceReal = realpath($source);
         if ($workspaceReal === false || $sourceReal === false || !is_file($sourceReal)) {
             throw new RuntimeException('The completed MediaFetch download is not available.');
+        }
+        if (!$this->isImportable($sourceReal)) {
+            if ($removeSource) {
+                @unlink($sourceReal);
+            }
+            return [
+                'source' => basename($sourceReal),
+                'name' => basename($sourceReal),
+                'path' => '',
+                'skipped' => true,
+            ];
         }
 
         $workspacePrefix = rtrim($workspaceReal, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
@@ -259,7 +279,8 @@ final class MediaImporter
             if ($item->isLink()) {
                 throw new RuntimeException('MediaFetch refuses to import symbolic links from its workspace.');
             }
-            if ($item->isFile() && !str_ends_with($item->getFilename(), '.part')) {
+            if ($item->isFile() && !str_ends_with($item->getFilename(), '.part')
+                && $this->isImportable($item->getPathname())) {
                 $files[] = $item->getPathname();
             }
         }

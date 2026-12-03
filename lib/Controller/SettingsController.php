@@ -22,6 +22,7 @@ class SettingsController extends Controller
         'ncd_seed_time',
         'ncd_stop_seeding',
         'ncd_download_proxy',
+        'ncd_yt_cookies',
         'ncd_hide_errors',
     ];
 

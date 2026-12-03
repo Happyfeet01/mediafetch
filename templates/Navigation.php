@@ -6,6 +6,7 @@ $downloadsList = [
     ["name" => "fail", "label" => "Failed Downloads", "id" => "failed-downloads", "path" => "/apps/mediafetch/status/fail"],
     ["name" => "complete", "label" => "Complete Downloads", "id" => "complete-downloads", "path" => "/apps/mediafetch/status/complete"],
     ["name" => "ytdl", "label" => "yt-dlp Downloads", "id" => "ytdl-downloads", "path" => "/apps/mediafetch/ytdl/get"],
+    ["name" => "recent", "label" => "Recent Downloads", "id" => "recent-downloads", "path" => "/apps/mediafetch/ytdl/recent"],
 ];
 ?>
 <div id="app-navigation">
@@ -50,32 +51,13 @@ $downloadsList = [
                 <div class="app-navigation-entry-utils">
                     <ul>
                         <li class="app-navigation-entry-utils-counter" id="<?php print $value['name'] . '-downloads-counter'; ?>">
-                            <div class="number"><?php print($_['counter'][$value['name']]); ?></div>
+                            <div class="number"><?php print($value['name'] === 'recent' ? count($_['recent'] ?? []) : ($_['counter'][$value['name']] ?? 0)); ?></div>
                         </li>
                     </ul>
                 </div>
             </li>
         <?php endforeach; ?>
     </ul>
-
-    <?php if (!empty($_['recent'])): ?>
-        <div id="mediafetch-recent" class="mediafetch-recent">
-            <h3><?php p($l->t('Recent downloads')); ?></h3>
-            <ul>
-                <?php foreach ($_['recent'] as $item): ?>
-                    <li>
-                        <a href="#" class="mediafetch-recent-link"
-                           data-url="<?php p($item['link']); ?>"
-                           data-profile="<?php p($item['profile']); ?>"
-                           data-path="<?php p($item['path']); ?>"
-                           title="<?php p($item['link']); ?>">
-                            <?php p(mb_strimwidth($item['label'], 0, 70, '…')); ?>
-                        </a>
-                    </li>
-                <?php endforeach; ?>
-            </ul>
-        </div>
-    <?php endif; ?>
 
     <div id="app-settings">
         <div id="app-settings-header">

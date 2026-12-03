@@ -209,7 +209,7 @@ For an already downloaded MP4/MKV/WebM with embedded chapter metadata, choose **
 
 ### Recent downloads and notifications
 
-The left sidebar lists recent yt-dlp downloads; click an entry to load its URL and profile into the form. Completion, partial salvage and failure events produce a Nextcloud notification with a link to the target folder; the open page also receives its normal toast/banner.
+The Recent Downloads navigation tab lists recent yt-dlp downloads with a count. Completion, partial salvage and failure events produce a Nextcloud notification with a link to the target folder; the open page also receives its normal toast/banner. Recent rows expose the same folder link and URL clipboard as the other download tables.
 
 ### Filename placeholders
 
@@ -303,6 +303,10 @@ A wrapper script may exist and be executable while the real binary behind it is 
 Users do not need direct access to the VPN configuration itself.
 
 ## Troubleshooting
+
+### YouTube requires sign-in or cookies
+
+If yt-dlp reports “Sign in to confirm you’re not a bot”, YouTube requires cookies from a signed-in browser session. Export a Netscape-format `cookies.txt`, upload it to Nextcloud Files, then set **Personal Settings → MediaFetch → YouTube cookies file (Nextcloud path)** to that file, for example `/cookies.txt`. The file must be locally readable by Nextcloud. Cookies are per user and are not shared between accounts. MediaFetch passes the resolved local file to yt-dlp as `--cookies`.
 
 ### Long downloads and web-server timeouts
 

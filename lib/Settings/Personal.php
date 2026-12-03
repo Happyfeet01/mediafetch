@@ -50,6 +50,7 @@ class Personal implements ISettings
                 'ncd_seed_time_unit' => $this->settings->get('ncd_seed_time_unit'),
                 'ncd_seed_time' => $this->settings->get('ncd_seed_time'),
                 'ncd_stop_seeding' => $this->settings->get('ncd_stop_seeding', '0'),
+                'ncd_yt_cookies' => $this->settings->get('ncd_yt_cookies', ''),
                 'path' => $path,
                 'disallow_aria2_settings' => Helper::getAdminSettings('disallow_aria2_settings'),
                 'is_admin' => $this->isAdmin,
@@ -67,6 +68,13 @@ class Personal implements ISettings
                     'id' => 'ncd_torrents_dir',
                     'value' => $this->settings->get('ncd_torrents_dir'),
                     'placeholder' => $this->settings->get('ncd_torrents_dir') ?? '/torrents',
+                    'path' => $path,
+                ],
+                [
+                    'label' => 'YouTube cookies file (Nextcloud path)',
+                    'id' => 'ncd_yt_cookies',
+                    'value' => $this->settings->get('ncd_yt_cookies', ''),
+                    'placeholder' => '/cookies.txt',
                     'path' => $path,
                 ],
                 [

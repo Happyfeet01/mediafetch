@@ -57,6 +57,7 @@ class Ytdl
     private const CHAPTER_OUTPUT_TEMPLATE = '%(title).48s - %(section_number)03d %(section_title).96s.%(ext)s';
     private string $chapterOutTpl = self::CHAPTER_OUTPUT_TEMPLATE;
     private string $chapterSubfolder = '';
+    private string $cookies = '';
     private bool $keepOriginal = true;
     private $downloadDir;
     private $timeout = 60 * 60 * 10;
@@ -81,6 +82,7 @@ class Ytdl
     public function init(array $options)
     {
         extract($options);
+        $this->cookies = trim((string) ($cookies ?? ''));
         if (!empty($binary)) {
             $this->bin = $binary;
         } else {
@@ -169,6 +171,9 @@ class Ytdl
 
         $this->addOption('--no-mtime');
         $this->addOption('--ignore-errors');
+        if ($this->cookies !== '') {
+            $this->setOption('--cookies', $this->cookies);
+        }
     }
 
     public function setEnv($key, $val)
