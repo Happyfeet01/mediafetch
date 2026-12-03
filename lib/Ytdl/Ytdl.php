@@ -69,8 +69,6 @@ class Ytdl
     private $completedFileHandler = null;
     private $afterMoveLog = null;
     private $afterMoveOffset = 0;
-    private array $seenSizes = [];
-    private array $reportedFiles = [];
     public $helper;
 
     public function __construct(array $options)
@@ -288,7 +286,6 @@ class Ytdl
         try {
             $process->run(function ($type, $buffer) use ($data, $process) {
                 $this->drainCompletedFiles();
-                $this->scanWorkspaceFiles();
 
                 $extra = $data;
                 $extra['pid'] = $process->getPid();
@@ -299,11 +296,9 @@ class Ytdl
                 }
 
                 $this->drainCompletedFiles();
-                $this->scanWorkspaceFiles();
             });
 
             $this->drainCompletedFiles();
-            $this->scanWorkspaceFiles();
         } finally {
             $this->cleanupAfterMoveTracking();
         }
@@ -387,48 +382,6 @@ class Ytdl
         $this->addOption('--print-to-file');
         $this->addOption('after_move:%(filepath)s');
         $this->addOption($this->afterMoveLog);
-    }
-
-    private function scanWorkspaceFiles(): void
-    {
-        if (!$this->completedFileHandler || $this->downloadDir === '') {
-            return;
-        }
-
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->downloadDir, \FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::LEAVES_ONLY
-        );
-        $allowed = ['mp4', 'mkv', 'webm', 'mp3', 'm4a', 'opus', 'flac', 'ogg', 'vtt', 'srt', 'ass'];
-        foreach ($iterator as $file) {
-            if (!$file->isFile() || $file->isLink()) {
-                continue;
-            }
-            $path = $file->getPathname();
-            if (str_contains($path, '/.cache/') || str_contains($path, '/.mediafetch')) {
-                continue;
-            }
-            if (!in_array(strtolower($file->getExtension()), $allowed, true)) {
-                continue;
-            }
-            // Never copy the root source file while yt-dlp/ffmpeg is still using
-            // it for extraction or chapter splitting. Only incremental-import
-            // completed files inside the per-video subfolder.
-            $relative = ltrim(substr($path, strlen(rtrim($this->downloadDir, '/'))), '/');
-            if (!str_contains($relative, '/')) {
-                continue;
-            }
-            if (isset($this->reportedFiles[$path])) {
-                continue;
-            }
-            $size = $file->getSize();
-            if (isset($this->seenSizes[$path]) && $this->seenSizes[$path] === $size) {
-                $this->reportedFiles[$path] = true;
-                ($this->completedFileHandler)($path);
-            } else {
-                $this->seenSizes[$path] = $size;
-            }
-        }
     }
 
     private function drainCompletedFiles(): void
