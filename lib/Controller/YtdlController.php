@@ -11,6 +11,7 @@ use OCA\NCDownloader\Ytdl\Ytdl;
 use OCA\NCDownloader\Ytdl\DownloadPresets;
 use OCA\NCDownloader\Ytdl\DownloadProfiles;
 use OCA\NCDownloader\Ytdl\ExistingMedia;
+use OCA\NCDownloader\Ytdl\UrlNormalizer;
 use OCA\NCDownloader\Ytdl\MetadataRules;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\JSONResponse;
@@ -233,7 +234,7 @@ class YtdlController extends Controller
             return new JSONResponse(['error' => 'no url value is received!'], 400);
         }
 
-        $url = trim($url);
+        $url = UrlNormalizer::singleVideoUrl(trim($url));
 
         $targetParam = $this->request->getParam('target');
         $explicitTarget = null;

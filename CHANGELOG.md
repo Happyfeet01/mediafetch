@@ -16,6 +16,7 @@ All notable changes to MediaFetch will be documented in this file.
 - Incremental chapter imports, Nextcloud completion notifications and a Recent downloads sidebar.
 - Expanded filename placeholder reference and per-profile metadata parsing/replacement.
 - YouTube cookies-file support, a Recent Downloads tab with counts, and filtering of thumbnails/non-media workspace files.
+- YouTube radio/watch links no longer expand into the generated 60+ video mix.
 
 ### Fixed
 

@@ -203,6 +203,10 @@ The download form uses a **Download profile** selector. Built-in profiles are **
 
 Profiles are server-validated. The editor supports renaming, duplicating, reordering, hiding/deleting and restoring all defaults. The older per-download preset ids remain accepted for previously queued or re-downloaded items.
 
+### YouTube radio and playlist links
+
+A `watch?v=…&list=RD…&start_radio=1` link is a generated YouTube radio mix, not a single-video link. MediaFetch strips the radio `list`/`start_radio` parameters and downloads only the selected video. Explicit playlist links or non-radio `list` parameters still follow the profile's playlist setting; select a profile with **Single item only** if you want one video.
+
 ### Existing files as a source
 
 For an already downloaded MP4/MKV/WebM with embedded chapter metadata, choose **Choose existing media file** in the yt-dlp form. MediaFetch uses ffprobe to detect chapters and ffmpeg to extract audio or split video without re-downloading. If the file has no chapters, the profile's whole-file extraction/copy is used. The source file must be locally available to Nextcloud; remote/external storage that cannot provide a local path is rejected.
