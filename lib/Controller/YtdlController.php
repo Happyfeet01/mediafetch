@@ -157,6 +157,15 @@ class YtdlController extends Controller
     public function Recent(): JSONResponse
     {
         $rows = array_slice($this->dbconn->getYtdlByUid($this->uid), 0, 20);
+        $profiles = DownloadProfiles::all($this->uid);
+        $profileOptions = [];
+        foreach ($profiles as $profile) {
+            if (!empty($profile['hidden'])) {
+                continue;
+            }
+            $profileOptions[] = $profile;
+        }
+
         $data = [];
         foreach ($rows as $row) {
             $status = (int) ($row['status'] ?? Helper::STATUS['ACTIVE']);
@@ -175,42 +184,67 @@ class YtdlController extends Controller
             return new JSONResponse([]);
         }
 
-        $resp = ['title' => [], 'row' => []];
+        $resp = ['title' => ['filename', 'url', 'profile', 'status', 'date', 'actions'], 'row' => []];
         foreach ($data as $value) {
             $extra = isset($value['data']) ? $this->dbconn->getExtra($value['data']) : [];
             if (!is_array($extra)) {
                 $extra = [];
             }
             $folder = (string) ($extra['path'] ?? $this->downloadDir);
+            $link = (string) ($extra['link'] ?? '');
+            $currentProfile = (string) ($extra['profile'] ?? '');
             $folderLink = $this->urlGenerator->linkToRoute('files.view.index', ['dir' => $folder]);
             $safeFilename = htmlspecialchars((string) ($value['filename'] ?? 'unknown'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $filename = sprintf('<a class="download-file-folder" href="%s">%s</a>', htmlspecialchars($folderLink, ENT_QUOTES, 'UTF-8'), $safeFilename);
-            $link = htmlspecialchars((string) ($extra['link'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            $filesize = htmlspecialchars((string) ($value['filesize'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            $timestamp = isset($value['timestamp']) ? date("Y-m-d H:i:s", (int) $value['timestamp']) : '';
-            $fileInfo = sprintf('<div class="ncd-file-info"><button id="icon-clipboard" class="icon-clipboard" data-text="%s"></button> %s | %s</div>', $link, $filesize, $timestamp);
-            $status = (int) ($value['status'] ?? Helper::STATUS['ACTIVE']);
+            $linkSafe = htmlspecialchars($link, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $urlLink = $link !== ''
+                ? sprintf('<a class="recent-url" href="%s" target="_blank" rel="noopener noreferrer">%s</a>', $linkSafe, $this->l10n->t('Open URL'))
+                : '';
+            $options = [];
+            $selectedFound = false;
+            foreach ($profileOptions as $profile) {
+                $selected = (string) $profile['id'] === $currentProfile;
+                $selectedFound = $selectedFound || $selected;
+                $options[] = sprintf(
+                    '<option value="%s"%s>%s</option>',
+                    htmlspecialchars((string) $profile['id'], ENT_QUOTES, 'UTF-8'),
+                    $selected ? ' selected' : '',
+                    htmlspecialchars((string) $profile['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                );
+            }
+            if (!$selectedFound && $currentProfile !== '') {
+                $options[] = sprintf(
+                    '<option value="%s" selected>%s</option>',
+                    htmlspecialchars($currentProfile, ENT_QUOTES, 'UTF-8'),
+                    htmlspecialchars($currentProfile, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                );
+            }
+            $profileSelect = '<select class="recent-profile-select">' . implode('', $options) . '</select>';
+
             $statusText = $this->statusLabel($status);
             if ($status === Helper::STATUS['ACTIVE']
                 && (float) rtrim((string) ($value['progress'] ?? '0%'), '%') >= 100) {
                 $statusText = $this->l10n->t('Processing…');
             }
-            $tmp = [];
-            $tmp['filename'] = [$filename, $fileInfo];
-            $tmp['speed'] = explode("|", (string) ($value['speed'] ?? ''));
-            $tmp['progress'] = (string) ($value['progress'] ?? '0%');
-            $tmp['status'] = $statusText;
-            $tmp['actions'] = [];
-            if (in_array($status, [Helper::STATUS['ACTIVE'], Helper::STATUS['WAITING']], true) && !empty($extra['pid'])) {
-                $tmp['actions'][] = [
-                    'name' => 'cancel',
-                    'path' => $this->urlGenerator->linkToRoute('mediafetch.Ytdl.Delete'),
-                ];
-            }
-            $tmp['data_gid'] = (string) ($value['gid'] ?? '');
-            $resp['row'][] = $tmp;
+            $actions = [
+                ['name' => 'external', 'path' => ''],
+                ['name' => 'refresh', 'path' => $this->urlGenerator->linkToRoute('mediafetch.Ytdl.Redownload')],
+                ['name' => 'play', 'path' => ''],
+                ['name' => 'delete', 'path' => $this->urlGenerator->linkToRoute('mediafetch.Ytdl.Delete')],
+            ];
+            $resp['row'][] = [
+                'filename' => [$filename],
+                'url' => [$urlLink],
+                'profile' => [$profileSelect],
+                'status' => $statusText,
+                'date' => date('Y-m-d H:i', (int) ($value['timestamp'] ?? 0)),
+                'actions' => $actions,
+                'data_gid' => (string) ($value['gid'] ?? ''),
+                'data_link' => $link,
+                'data_path' => $folder,
+                'data_profile' => $currentProfile,
+            ];
         }
-        $resp['title'] = ['filename', 'speed', 'progress', 'status', 'actions'];
         $resp['counter'] = ['recent' => count($data), 'ytdl' => count($data)];
         return new JSONResponse($resp);
     }

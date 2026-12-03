@@ -279,5 +279,10 @@ OC.L10N.register("mediafetch", {
   "Choose existing media file": "Vorhandene Mediendatei wählen",
   "Choose an existing media file": "Eine vorhandene Mediendatei wählen",
   "Use this file": "Diese Datei verwenden",
-  "Clear": "Leeren"
+  "Clear": "Leeren",
+  "Open URL": "URL öffnen",
+  "Use profile": "Profil verwenden",
+  "Delete": "Löschen",
+  "URL and profile loaded. Adjust options and start the download.": "URL und Profil geladen. Optionen anpassen und Download starten.",
+  "Recent Downloads": "Letzte Downloads"
 }, "nplurals=2; plural=(n != 1);");
