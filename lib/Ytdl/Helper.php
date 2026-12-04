@@ -212,6 +212,24 @@ class Helper
         $this->pid = $pid;
     }
 
+    public function updateCurrentPid(int $pid): void
+    {
+        $this->pid = $pid;
+        if (!$this->gid) {
+            return;
+        }
+        $row = $this->dbconn->getByGid($this->gid);
+        $extra = [];
+        if ($row && isset($row['data'])) {
+            $decoded = $this->dbconn->getExtra($row['data']);
+            if (is_array($decoded)) {
+                $extra = $decoded;
+            }
+        }
+        $extra['pid'] = $pid;
+        $this->dbconn->setData($this->gid, $this->serializeExtra($extra));
+    }
+
     public function run(string $buffer, array $extra)
     {
         if ($errorInfo = $this->getErrorInfo($buffer)) {

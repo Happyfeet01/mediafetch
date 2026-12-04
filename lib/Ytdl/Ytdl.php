@@ -4,6 +4,8 @@ namespace OCA\NCDownloader\Ytdl;
 
 use OCA\NCDownloader\Tools\Helper;
 use OCA\NCDownloader\Ytdl\Helper as YtdHelper;
+use Symfony\Component\Process\Exception\ProcessSignaledException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 class Ytdl
@@ -284,11 +286,17 @@ class Ytdl
         $process->setTimeout($this->timeout);
 
         try {
-            $process->run(function ($type, $buffer) use ($data, $process) {
+            $process->start();
+            $pid = (int) $process->getPid();
+            if ($pid > 0) {
+                $data['pid'] = $pid;
+                $this->helper->setPid($pid);
+                $this->helper->updateCurrentPid($pid);
+            }
+            $process->wait(function ($type, $buffer) use ($data) {
                 $this->drainCompletedFiles();
 
                 $extra = $data;
-                $extra['pid'] = $process->getPid();
                 if (Process::ERR === $type) {
                     $this->onError($buffer, $extra);
                 } else {
@@ -299,6 +307,12 @@ class Ytdl
             });
 
             $this->drainCompletedFiles();
+        } catch (ProcessSignaledException $e) {
+            $this->drainCompletedFiles();
+            return ['error' => 'Download cancelled.'];
+        } catch (ProcessTimedOutException $e) {
+            $this->helper->updateAllStatus(Helper::STATUS['ERROR'], true);
+            return ['error' => 'Download timed out after ' . $this->timeout . ' seconds.'];
         } finally {
             $this->cleanupAfterMoveTracking();
         }
