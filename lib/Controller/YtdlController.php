@@ -6,6 +6,7 @@ use OCA\NCDownloader\Aria2\Aria2;
 use OCA\NCDownloader\Db\Helper as DbHelper;
 use OCA\NCDownloader\Db\Settings;
 use OCA\NCDownloader\Files\MediaImporter;
+use OCA\NCDownloader\Files\WorkspaceLayout;
 use OCA\NCDownloader\Tools\Helper;
 use OCA\NCDownloader\Ytdl\Ytdl;
 use OCA\NCDownloader\Ytdl\DownloadPresets;
@@ -33,6 +34,7 @@ class YtdlController extends Controller
     private $urlGenerator;
     private $dataDir;
     private MediaImporter $mediaImporter;
+    private WorkspaceLayout $workspaceLayout;
     private LoggerInterface $logger;
 
     public function __construct(
@@ -57,6 +59,7 @@ class YtdlController extends Controller
         $this->aria2 = $aria2;
         $this->aria2->init();
         $this->mediaImporter = $mediaImporter;
+        $this->workspaceLayout = new WorkspaceLayout($logger);
         $this->logger = $logger;
     }
 
@@ -446,198 +449,6 @@ class YtdlController extends Controller
         }
     }
 
-    private function isWorkspaceRootMedia(string $workspace, string $source): bool
-    {
-        $workspaceReal = realpath($workspace);
-        $sourceReal = realpath($source);
-        if ($workspaceReal === false || $sourceReal === false) {
-            return false;
-        }
-        $prefix = rtrim($workspaceReal, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-        if (!str_starts_with($sourceReal, $prefix)) {
-            return false;
-        }
-        $relative = substr($sourceReal, strlen($prefix));
-        if ($relative === '' || str_contains($relative, DIRECTORY_SEPARATOR)) {
-            return false;
-        }
-        return in_array(strtolower(pathinfo($relative, PATHINFO_EXTENSION)), [
-            'mp4', 'mkv', 'webm', 'm4a', 'mp3', 'opus', 'flac', 'ogg',
-        ], true);
-    }
-
-    private function hasNonRootMedia(string $workspace): bool
-    {
-        if (!is_dir($workspace)) {
-            return false;
-        }
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($workspace, \FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::LEAVES_ONLY
-        );
-        $allowed = ['mp4', 'mkv', 'webm', 'm4a', 'mp3', 'opus', 'flac', 'ogg', 'vtt', 'srt', 'ass'];
-        foreach ($iterator as $file) {
-            if (!$file->isFile() || $file->isLink()) {
-                continue;
-            }
-            $path = $file->getPathname();
-            $relative = ltrim(substr($path, strlen(rtrim($workspace, '/'))), '/');
-            if (!str_contains($relative, '/')
-                || str_contains($path, '/.cache/')
-                || str_contains($path, '/.mediafetch')) {
-                continue;
-            }
-            if (in_array(strtolower($file->getExtension()), $allowed, true)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private function removeWorkspaceRootMedia(string $workspace): void
-    {
-        foreach (glob($workspace . '/*') ?: [] as $file) {
-            if (is_file($file) && $this->isWorkspaceRootMedia($workspace, $file)) {
-                @unlink($file);
-            }
-        }
-    }
-
-    private function removeFullAudioForSplitChapters(string $workspace): void
-    {
-        if (!is_dir($workspace)) {
-            return;
-        }
-
-        $audioExtensions = ['m4a', 'mp3', 'opus', 'flac', 'ogg', 'wav'];
-        $videoExtensions = ['mp4', 'mkv', 'webm', 'mov', 'avi'];
-        $root = rtrim($workspace, '/');
-        $videoStems = [];
-        $audioFiles = [];
-
-        foreach (glob($root . '/*') ?: [] as $file) {
-            if (!is_file($file)) {
-                continue;
-            }
-            $extension = strtolower(pathinfo($file, PATHINFO_EXTENSION));
-            if (in_array($extension, $videoExtensions, true)) {
-                $videoStems[pathinfo($file, PATHINFO_FILENAME)] = true;
-            } elseif (in_array($extension, $audioExtensions, true)) {
-                $audioFiles[] = $file;
-            }
-        }
-
-        $hasChapterAudio = false;
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::LEAVES_ONLY
-        );
-        foreach ($iterator as $file) {
-            if (!$file->isFile() || $file->isLink()) {
-                continue;
-            }
-            $path = $file->getPathname();
-            if (dirname($path) === $root) {
-                continue;
-            }
-            if (in_array(strtolower($file->getExtension()), $audioExtensions, true)) {
-                $hasChapterAudio = true;
-                break;
-            }
-        }
-
-        $hasRootChapterAudio = false;
-        foreach ($audioFiles as $file) {
-            if (!isset($videoStems[pathinfo($file, PATHINFO_FILENAME)])) {
-                $hasRootChapterAudio = true;
-                break;
-            }
-        }
-
-        if (!$hasChapterAudio && !$hasRootChapterAudio) {
-            return;
-        }
-
-        foreach ($audioFiles as $file) {
-            if (isset($videoStems[pathinfo($file, PATHINFO_FILENAME)])) {
-                @unlink($file);
-            }
-        }
-    }
-
-    private function removeIntermediateStreams(string $workspace): void
-    {
-        if (!is_dir($workspace)) {
-            return;
-        }
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($workspace, \FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::LEAVES_ONLY
-        );
-        foreach ($iterator as $file) {
-            if (!$file->isFile() || $file->isLink()) {
-                continue;
-            }
-            $name = $file->getFilename();
-            if (preg_match('/\.f\d+\.[a-z0-9]+$/i', $name)) {
-                @unlink($file->getPathname());
-            }
-        }
-    }
-
-    private function organizeBothMedia(string $workspace, string $audioFolder, string $videoFolder): void
-    {
-        if (!is_dir($workspace)) {
-            return;
-        }
-
-        $audioExtensions = ['m4a', 'mp3', 'opus', 'flac', 'ogg', 'wav'];
-        $videoExtensions = ['mp4', 'mkv', 'webm', 'mov', 'avi'];
-        $subtitleExtensions = ['vtt', 'srt', 'ass'];
-        $files = [];
-
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($workspace, \FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::LEAVES_ONLY
-        );
-        foreach ($iterator as $file) {
-            if (!$file->isFile() || $file->isLink()) {
-                continue;
-            }
-            $path = $file->getPathname();
-            if (str_contains($path, '/.cache/') || str_contains($path, '/.mediafetch')) {
-                continue;
-            }
-            $files[] = $path;
-        }
-
-        foreach ($files as $path) {
-            $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-            if (in_array($extension, $audioExtensions, true)) {
-                $folder = $audioFolder;
-            } elseif (in_array($extension, $videoExtensions, true) || in_array($extension, $subtitleExtensions, true)) {
-                $folder = $videoFolder;
-            } else {
-                continue;
-            }
-
-            $relative = ltrim(substr($path, strlen(rtrim($workspace, '/'))), '/');
-            if ($relative === '' || str_starts_with($relative, $folder . '/')) {
-                continue;
-            }
-
-            $destination = rtrim($workspace, '/') . '/' . $folder . '/' . $relative;
-            $directory = dirname($destination);
-            if (!is_dir($directory) && !@mkdir($directory, 0770, true) && !is_dir($directory)) {
-                $this->logger->warning('Could not create MediaFetch layout folder: ' . $directory, ['app' => 'mediafetch']);
-                continue;
-            }
-            if (!@rename($path, $destination)) {
-                $this->logger->warning('Could not move MediaFetch file into layout folder: ' . $path, ['app' => 'mediafetch']);
-            }
-        }
-    }
-
     private function executeYtdlDownload(Ytdl $yt, string $url, string $targetPath, ?string $profileId = null, bool $deleteOriginal = false, array $layout = []): array
     {
         try {
@@ -659,7 +470,7 @@ class YtdlController extends Controller
                 return;
             }
 
-            if ($deleteOriginal && $this->isWorkspaceRootMedia($workspace, $source)) {
+            if ($deleteOriginal && $this->workspaceLayout->isWorkspaceRootMedia($workspace, $source)) {
                 // Keep the root source until yt-dlp/ffmpeg has finished. The
                 // final cleanup removes it only when chapter outputs exist.
                 return;
@@ -695,19 +506,19 @@ class YtdlController extends Controller
             $yt->setCompletedFileHandler(null);
         }
 
-        if ($deleteOriginal && $this->hasNonRootMedia($workspace)) {
-            $this->removeWorkspaceRootMedia($workspace);
+        if ($deleteOriginal && $this->workspaceLayout->hasNonRootMedia($workspace)) {
+            $this->workspaceLayout->removeWorkspaceRootMedia($workspace);
         }
 
         if (!empty($layout['both'])) {
-            $this->removeIntermediateStreams($workspace);
+            $this->workspaceLayout->removeIntermediateStreams($workspace);
             if (!empty($layout['split_chapters'])) {
-                $this->removeFullAudioForSplitChapters($workspace);
+                $this->workspaceLayout->removeFullAudioForSplitChapters($workspace);
             }
         }
 
         if (!empty($layout['separate'])) {
-            $this->organizeBothMedia(
+            $this->workspaceLayout->organizeBothMedia(
                 $workspace,
                 (string) ($layout['audio_subfolder'] ?? 'Audio'),
                 (string) ($layout['video_subfolder'] ?? 'Video')

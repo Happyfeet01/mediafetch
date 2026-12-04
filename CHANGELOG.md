@@ -4,6 +4,17 @@ All notable changes to MediaFetch will be documented in this file.
 
 ## [Unreleased]
 
+## [2.1.1]
+
+### Added
+
+- Deterministic tests for both-mode workspace layout and cleanup, including separate Audio/Video folders and intermediate/full-audio removal.
+- CI and release builds now run the workspace-layout and existing-media planning tests.
+
+### Fixed
+
+- Existing Nextcloud media now supports the Video + audio mode, including the separate Audio/Video layout.
+
 ## [2.1.0]
 
 ### Added

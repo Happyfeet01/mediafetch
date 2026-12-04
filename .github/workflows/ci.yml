@@ -1,6 +1,7 @@
 name: MediaFetch CI
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - master
@@ -52,6 +53,12 @@ jobs:
 
       - name: Test yt-dlp download profiles
         run: php tests/download-profiles.php
+
+      - name: Test workspace layout and cleanup
+        run: php tests/workspace-layout.php
+
+      - name: Test existing media output planning
+        run: php tests/existing-media.php
 
       - name: Test Academic Torrents and Internet Archive providers
         run: php tests/search-providers.php

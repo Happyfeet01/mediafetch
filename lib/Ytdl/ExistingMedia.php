@@ -6,6 +6,7 @@ namespace OCA\NCDownloader\Ytdl;
 
 use OCA\NCDownloader\Db\Helper as DbHelper;
 use OCA\NCDownloader\Files\MediaImporter;
+use OCA\NCDownloader\Files\WorkspaceLayout;
 use OCA\NCDownloader\Tools\Helper;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Process\Process;
@@ -22,31 +23,39 @@ final class ExistingMedia
     ) {
     }
 
-    public function process(
-        string $uid,
-        string $localPath,
-        string $displaySource,
-        array $profile,
-        string $targetPath,
-        string $profileId,
-        array $overrides = [],
-    ): array {
-        $applied = DownloadProfiles::apply([], $profile, $overrides);
-        $profile = $applied['profile'];
-        $probe = $this->probe($localPath);
-        $chapters = $this->chapters($probe);
-        $media = $profile['media'] === 'audio' ? 'audio' : 'video';
+    /**
+     * @return list<array{kind:string,relative:string,start:?float,duration:?float}>
+     */
+    public static function planOutputs(string $localPath, array $probe, array $profile): array
+    {
+        $chapters = self::chapters($probe);
+        $media = (string) ($profile['media'] ?? 'video');
+        if (!in_array($media, ['audio', 'video', 'both'], true)) {
+            $media = 'video';
+        }
+        $audioFormat = (string) ($profile['audio_format'] ?? '');
+        if (!in_array($audioFormat, ['mp3', 'm4a', 'opus', 'flac'], true)) {
+            $audioFormat = 'mp3';
+        }
         $sourceExt = strtolower(pathinfo($localPath, PATHINFO_EXTENSION));
-        $audioFormat = in_array($profile['audio_format'], ['mp3', 'm4a', 'opus', 'flac'], true)
-            ? $profile['audio_format'] : 'mp3';
-        $ext = $media === 'audio' ? $audioFormat : ($sourceExt !== '' ? $sourceExt : 'mp4');
-        $split = (bool) $profile['split_chapters'] && $chapters !== [];
-        $fields = $this->baseFields($localPath, $probe, $ext);
+        $videoExt = $sourceExt !== '' ? $sourceExt : 'mp4';
+        $split = (bool) ($profile['split_chapters'] ?? false) && $chapters !== [];
 
-        $workspace = $this->importer->createWorkspace($uid);
-        $outputs = [];
+        $jobs = [];
 
-        try {
+        if ($media === 'video' || $media === 'both') {
+            $fields = self::baseFields($localPath, $probe, $videoExt);
+            $name = self::render(
+                (string) ($profile['output_template'] ?? ''),
+                $fields,
+                $videoExt,
+                pathinfo($localPath, PATHINFO_FILENAME)
+            );
+            $jobs[] = ['kind' => 'video', 'relative' => $name, 'start' => null, 'duration' => null];
+        }
+
+        if ($media === 'audio' || $media === 'both') {
+            $fields = self::baseFields($localPath, $probe, $audioFormat);
             if ($split) {
                 foreach ($chapters as $index => $chapter) {
                     $start = (float) ($chapter['start_time'] ?? 0);
@@ -60,28 +69,63 @@ final class ExistingMedia
                     $chapterFields['section_title'] = (string) ($chapter['tags']['title'] ?? 'Chapter ' . ($index + 1));
                     $chapterFields['section_start'] = number_format($start, 3, '.', '');
                     $chapterFields['section_end'] = number_format($end, 3, '.', '');
-                    $name = $this->render($profile['chapter_template'], $chapterFields, $ext, 'Chapter ' . ($index + 1));
-                    $subfolder = trim((string) $profile['subfolder']);
+                    $name = self::render(
+                        (string) ($profile['chapter_template'] ?? ''),
+                        $chapterFields,
+                        $audioFormat,
+                        'Chapter ' . ($index + 1)
+                    );
+                    $subfolder = trim((string) ($profile['subfolder'] ?? ''));
                     if ($subfolder !== '') {
-                        $subfolder = $this->render($subfolder, $chapterFields, '', '');
+                        $subfolder = self::render($subfolder, $chapterFields, '', '');
                         $subfolder = trim(preg_replace('#[/\\\\]+#', '-', $subfolder), " .\t\n\r\0\x0B");
                     }
                     $relative = $subfolder !== '' ? $subfolder . '/' . $name : $name;
-                    $outputs[] = [
+                    $jobs[] = [
+                        'kind' => 'audio',
                         'relative' => $relative,
                         'start' => $start,
                         'duration' => $duration,
                     ];
                 }
             } else {
-                $name = $this->render($profile['output_template'], $fields, $ext, pathinfo($localPath, PATHINFO_FILENAME));
-                $outputs[] = ['relative' => $name, 'start' => null, 'duration' => null];
+                $name = self::render(
+                    (string) ($profile['output_template'] ?? ''),
+                    $fields,
+                    $audioFormat,
+                    pathinfo($localPath, PATHINFO_FILENAME)
+                );
+                $jobs[] = ['kind' => 'audio', 'relative' => $name, 'start' => null, 'duration' => null];
             }
+        }
 
+        return $jobs;
+    }
+
+    public function process(
+        string $uid,
+        string $localPath,
+        string $displaySource,
+        array $profile,
+        string $targetPath,
+        string $profileId,
+        array $overrides = [],
+    ): array {
+        $applied = DownloadProfiles::apply([], $profile, $overrides);
+        $profile = $applied['profile'];
+        $probe = $this->probe($localPath);
+        $jobs = self::planOutputs($localPath, $probe, $profile);
+        $audioFormat = in_array($profile['audio_format'], ['mp3', 'm4a', 'opus', 'flac'], true)
+            ? $profile['audio_format'] : 'mp3';
+
+        $workspace = $this->importer->createWorkspace($uid);
+        $outputs = [];
+
+        try {
             $ffmpeg = Helper::findBinaryPath('ffmpeg') ?: '/usr/bin/ffmpeg';
             $created = [];
-            foreach ($outputs as $output) {
-                $relative = $output['relative'];
+            foreach ($jobs as $job) {
+                $relative = $job['relative'];
                 $destination = $workspace . '/' . $relative;
                 $directory = dirname($destination);
                 if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
@@ -89,15 +133,15 @@ final class ExistingMedia
                 }
 
                 $args = [$ffmpeg, '-y', '-hide_banner', '-loglevel', 'error'];
-                if ($output['start'] !== null) {
+                if ($job['start'] !== null) {
                     $args[] = '-ss';
-                    $args[] = (string) $output['start'];
+                    $args[] = (string) $job['start'];
                     $args[] = '-t';
-                    $args[] = (string) $output['duration'];
+                    $args[] = (string) $job['duration'];
                 }
                 $args[] = '-i';
                 $args[] = $localPath;
-                if ($media === 'audio') {
+                if ($job['kind'] === 'audio') {
                     $args[] = '-vn';
                     $codec = match ($audioFormat) {
                         'm4a' => 'aac',
@@ -126,6 +170,15 @@ final class ExistingMedia
                 if (is_file($destination)) {
                     $created[] = $relative;
                 }
+            }
+
+            if (($profile['media'] ?? '') === 'both'
+                && ($profile['media_layout'] ?? 'together') === 'separate') {
+                (new WorkspaceLayout($this->logger))->organizeBothMedia(
+                    $workspace,
+                    (string) ($profile['audio_subfolder'] ?? 'Audio'),
+                    (string) ($profile['video_subfolder'] ?? 'Video')
+                );
             }
 
             $imported = $this->importer->importWorkspace($uid, $workspace, $targetPath);
@@ -188,13 +241,13 @@ final class ExistingMedia
         return is_array($data) ? $data : [];
     }
 
-    private function chapters(array $probe): array
+    private static function chapters(array $probe): array
     {
         $chapters = $probe['chapters'] ?? [];
         return is_array($chapters) ? array_values(array_filter($chapters, static fn($c): bool => is_array($c))) : [];
     }
 
-    private function baseFields(string $path, array $probe, string $ext): array
+    private static function baseFields(string $path, array $probe, string $ext): array
     {
         $tags = is_array($probe['format']['tags'] ?? null) ? $probe['format']['tags'] : [];
         $title = (string) ($tags['title'] ?? pathinfo($path, PATHINFO_FILENAME));
@@ -226,7 +279,7 @@ final class ExistingMedia
         ];
     }
 
-    private function render(string $template, array $fields, string $ext, string $fallback): string
+    private static function render(string $template, array $fields, string $ext, string $fallback): string
     {
         $value = preg_replace_callback(
             '/%\(([a-zA-Z0-9_]+)\)(?:\.(\d+))?s/',
