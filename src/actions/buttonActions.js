@@ -43,7 +43,7 @@ const buttonHandler = (event, type) => {
         }, 0)
         return
     }
-    if (row = element.closest('.table-row[data-link]')) {
+    if (row = element.closest('.table-row[data-link]:not([data-gid])')) {
         if (element.classList.contains('icon-clipboard')) {
             const clippy = new Clipboard(element, row.dataset.link);
             clippy.Copy();
