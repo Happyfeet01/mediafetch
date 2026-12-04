@@ -361,7 +361,17 @@ class YtdlController extends Controller
             return new JSONResponse($this->downloadUrlSite($url));
         }
 
-        return new JSONResponse($this->executeYtdlDownload($yt, $url, $targetPath, $profileId !== '' ? $profileId : null, $deleteOriginal));
+        $layout = $applied !== null
+            ? [
+                'both' => $applied['media'] === 'both',
+                'separate' => $applied['media'] === 'both' && $applied['media_layout'] === 'separate',
+                'split_chapters' => $applied['split_chapters'],
+                'audio_subfolder' => $applied['audio_subfolder'],
+                'video_subfolder' => $applied['video_subfolder'],
+            ]
+            : [];
+
+        return new JSONResponse($this->executeYtdlDownload($yt, $url, $targetPath, $profileId !== '' ? $profileId : null, $deleteOriginal, $layout));
     }
 
     private function downloadExisting(string $source): JSONResponse
@@ -493,7 +503,142 @@ class YtdlController extends Controller
         }
     }
 
-    private function executeYtdlDownload(Ytdl $yt, string $url, string $targetPath, ?string $profileId = null, bool $deleteOriginal = false): array
+    private function removeFullAudioForSplitChapters(string $workspace): void
+    {
+        if (!is_dir($workspace)) {
+            return;
+        }
+
+        $audioExtensions = ['m4a', 'mp3', 'opus', 'flac', 'ogg', 'wav'];
+        $videoExtensions = ['mp4', 'mkv', 'webm', 'mov', 'avi'];
+        $root = rtrim($workspace, '/');
+        $videoStems = [];
+        $audioFiles = [];
+
+        foreach (glob($root . '/*') ?: [] as $file) {
+            if (!is_file($file)) {
+                continue;
+            }
+            $extension = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+            if (in_array($extension, $videoExtensions, true)) {
+                $videoStems[pathinfo($file, PATHINFO_FILENAME)] = true;
+            } elseif (in_array($extension, $audioExtensions, true)) {
+                $audioFiles[] = $file;
+            }
+        }
+
+        $hasChapterAudio = false;
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::LEAVES_ONLY
+        );
+        foreach ($iterator as $file) {
+            if (!$file->isFile() || $file->isLink()) {
+                continue;
+            }
+            $path = $file->getPathname();
+            if (dirname($path) === $root) {
+                continue;
+            }
+            if (in_array(strtolower($file->getExtension()), $audioExtensions, true)) {
+                $hasChapterAudio = true;
+                break;
+            }
+        }
+
+        $hasRootChapterAudio = false;
+        foreach ($audioFiles as $file) {
+            if (!isset($videoStems[pathinfo($file, PATHINFO_FILENAME)])) {
+                $hasRootChapterAudio = true;
+                break;
+            }
+        }
+
+        if (!$hasChapterAudio && !$hasRootChapterAudio) {
+            return;
+        }
+
+        foreach ($audioFiles as $file) {
+            if (isset($videoStems[pathinfo($file, PATHINFO_FILENAME)])) {
+                @unlink($file);
+            }
+        }
+    }
+
+    private function removeIntermediateStreams(string $workspace): void
+    {
+        if (!is_dir($workspace)) {
+            return;
+        }
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($workspace, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::LEAVES_ONLY
+        );
+        foreach ($iterator as $file) {
+            if (!$file->isFile() || $file->isLink()) {
+                continue;
+            }
+            $name = $file->getFilename();
+            if (preg_match('/\.f\d+\.[a-z0-9]+$/i', $name)) {
+                @unlink($file->getPathname());
+            }
+        }
+    }
+
+    private function organizeBothMedia(string $workspace, string $audioFolder, string $videoFolder): void
+    {
+        if (!is_dir($workspace)) {
+            return;
+        }
+
+        $audioExtensions = ['m4a', 'mp3', 'opus', 'flac', 'ogg', 'wav'];
+        $videoExtensions = ['mp4', 'mkv', 'webm', 'mov', 'avi'];
+        $subtitleExtensions = ['vtt', 'srt', 'ass'];
+        $files = [];
+
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($workspace, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::LEAVES_ONLY
+        );
+        foreach ($iterator as $file) {
+            if (!$file->isFile() || $file->isLink()) {
+                continue;
+            }
+            $path = $file->getPathname();
+            if (str_contains($path, '/.cache/') || str_contains($path, '/.mediafetch')) {
+                continue;
+            }
+            $files[] = $path;
+        }
+
+        foreach ($files as $path) {
+            $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+            if (in_array($extension, $audioExtensions, true)) {
+                $folder = $audioFolder;
+            } elseif (in_array($extension, $videoExtensions, true) || in_array($extension, $subtitleExtensions, true)) {
+                $folder = $videoFolder;
+            } else {
+                continue;
+            }
+
+            $relative = ltrim(substr($path, strlen(rtrim($workspace, '/'))), '/');
+            if ($relative === '' || str_starts_with($relative, $folder . '/')) {
+                continue;
+            }
+
+            $destination = rtrim($workspace, '/') . '/' . $folder . '/' . $relative;
+            $directory = dirname($destination);
+            if (!is_dir($directory) && !@mkdir($directory, 0770, true) && !is_dir($directory)) {
+                $this->logger->warning('Could not create MediaFetch layout folder: ' . $directory, ['app' => 'mediafetch']);
+                continue;
+            }
+            if (!@rename($path, $destination)) {
+                $this->logger->warning('Could not move MediaFetch file into layout folder: ' . $path, ['app' => 'mediafetch']);
+            }
+        }
+    }
+
+    private function executeYtdlDownload(Ytdl $yt, string $url, string $targetPath, ?string $profileId = null, bool $deleteOriginal = false, array $layout = []): array
     {
         try {
             $workspace = $this->mediaImporter->createWorkspace($this->uid);
@@ -508,8 +653,9 @@ class YtdlController extends Controller
         $yt->setDownloadDir($workspace);
         $yt->dbDlPath = $targetPath;
         $yt->downloadProfile = $profileId;
-        $yt->setCompletedFileHandler(function (string $source) use ($yt, $workspace, $targetPath, $deleteOriginal, &$directImported, &$directImportFailed): void {
-            if (isset($directImported[$source])) {
+        $deferImport = !empty($layout['both']);
+        $yt->setCompletedFileHandler(function (string $source) use ($yt, $workspace, $targetPath, $deleteOriginal, $deferImport, &$directImported, &$directImportFailed): void {
+            if ($deferImport || isset($directImported[$source])) {
                 return;
             }
 
@@ -551,6 +697,21 @@ class YtdlController extends Controller
 
         if ($deleteOriginal && $this->hasNonRootMedia($workspace)) {
             $this->removeWorkspaceRootMedia($workspace);
+        }
+
+        if (!empty($layout['both'])) {
+            $this->removeIntermediateStreams($workspace);
+            if (!empty($layout['split_chapters'])) {
+                $this->removeFullAudioForSplitChapters($workspace);
+            }
+        }
+
+        if (!empty($layout['separate'])) {
+            $this->organizeBothMedia(
+                $workspace,
+                (string) ($layout['audio_subfolder'] ?? 'Audio'),
+                (string) ($layout['video_subfolder'] ?? 'Video')
+            );
         }
 
         if (isset($resp['error'])
@@ -730,7 +891,14 @@ class YtdlController extends Controller
                 $deleteOriginal = $applied['split_chapters']
                     && !$applied['keep_original']
                     && $applied['subfolder'] !== '';
-                return new JSONResponse($this->executeYtdlDownload($this->ytdl, (string) $data['link'], $targetPath, $profileId, $deleteOriginal));
+                $layout = [
+                    'both' => $applied['media'] === 'both',
+                    'separate' => $applied['media'] === 'both' && $applied['media_layout'] === 'separate',
+                    'split_chapters' => $applied['split_chapters'],
+                    'audio_subfolder' => $applied['audio_subfolder'],
+                    'video_subfolder' => $applied['video_subfolder'],
+                ];
+                return new JSONResponse($this->executeYtdlDownload($this->ytdl, (string) $data['link'], $targetPath, $profileId, $deleteOriginal, $layout));
             }
         }
 

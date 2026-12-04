@@ -79,6 +79,22 @@ verify($customApplied['profile']['label'] === 'Custom profile', 'Custom profile 
 verify($customApplied['target'] === '/Custom', 'Custom profile target was lost');
 verify($customApplied['keep_original'] === true, 'Custom profile keep_original was lost');
 
+$both = profile('music');
+$both['media'] = 'both';
+$both['media_layout'] = 'separate';
+$both['audio_subfolder'] = 'Audio';
+$both['video_subfolder'] = 'Video';
+$bothApplied = DownloadProfiles::apply([], $both);
+verify($bothApplied['media'] === 'both', 'Both-media profile was lost');
+verify($bothApplied['keep_original'] === true, 'Both-media must keep the video');
+verify($bothApplied['media_layout'] === 'separate', 'Both-media layout was lost');
+verify($bothApplied['audio_subfolder'] === 'Audio', 'Audio subfolder was lost');
+verify($bothApplied['video_subfolder'] === 'Video', 'Video subfolder was lost');
+verify(isset($bothApplied['settings']['extract-audio']), 'Both-media must extract audio');
+verify(isset($bothApplied['settings']['keep-video']), 'Both-media must keep the merged video');
+verify(isset($bothApplied['settings']['format']), 'Both-media must set a video format');
+verify($bothApplied['settings']['audio-format'] === 'mp3', 'Both-media audio format was lost');
+
 verify(DownloadProfiles::normalizeTarget('/A//B/') === '/A/B', 'Target normalization failed');
 foreach (['/../etc', '/A/./B', 'relative', '/A\\..\\B', '/A' . "\0" . 'B'] as $bad) {
     verify(DownloadProfiles::normalizeTarget($bad) === null, 'Invalid target accepted: ' . $bad);

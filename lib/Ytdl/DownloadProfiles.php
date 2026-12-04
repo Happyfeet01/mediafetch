@@ -268,6 +268,12 @@ final class DownloadProfiles
                 ? 'bv*+ba/b'
                 : 'bv*[height<=' . $height . ']+ba/b[height<=' . $height . ']';
             $saved['merge-output-format'] = $profile['video_format'];
+            if ($profile['media'] === 'both') {
+                $saved['extract-audio'] = '';
+                $saved['audio-format'] = $profile['audio_format'];
+                $saved['audio-quality'] = $profile['audio_quality'];
+                $saved['keep-video'] = '';
+            }
         }
 
         if ($profile['playlist'] === 'yes') {
@@ -314,8 +320,11 @@ final class DownloadProfiles
             'chapter_template' => $profile['chapter_template'],
             'subfolder' => $profile['subfolder'],
             'split_chapters' => (bool) $profile['split_chapters'],
-            'keep_original' => (bool) $profile['keep_original'],
+            'keep_original' => $profile['media'] === 'both' ? true : (bool) $profile['keep_original'],
             'media' => $profile['media'],
+            'media_layout' => $profile['media_layout'] ?? 'together',
+            'audio_subfolder' => $profile['audio_subfolder'] ?? 'Audio',
+            'video_subfolder' => $profile['video_subfolder'] ?? 'Video',
             'target' => $profile['target'],
             'profile' => $profile,
         ];
@@ -388,7 +397,7 @@ final class DownloadProfiles
                 $profile['target'] = $target;
             }
         }
-        if (isset($candidate['media']) && in_array($candidate['media'], ['audio', 'video'], true)) {
+        if (isset($candidate['media']) && in_array($candidate['media'], ['audio', 'video', 'both'], true)) {
             $profile['media'] = $candidate['media'];
         }
         if (isset($candidate['audio_format']) && in_array($candidate['audio_format'], self::AUDIO_FORMATS, true)) {
@@ -440,14 +449,23 @@ final class DownloadProfiles
         if (array_key_exists('hidden', $candidate)) {
             $profile['hidden'] = (bool) $candidate['hidden'];
         }
+        if (isset($candidate['media_layout']) && in_array($candidate['media_layout'], ['together', 'separate'], true)) {
+            $profile['media_layout'] = $candidate['media_layout'];
+        } else {
+            $profile['media_layout'] = $profile['media_layout'] ?? 'together';
+        }
+        $audioSubfolder = self::subfolder($candidate['audio_subfolder'] ?? 'Audio', 'Audio');
+        $videoSubfolder = self::subfolder($candidate['video_subfolder'] ?? 'Video', 'Video');
+        $profile['audio_subfolder'] = $audioSubfolder === '' ? 'Audio' : $audioSubfolder;
+        $profile['video_subfolder'] = $videoSubfolder === '' ? 'Video' : $videoSubfolder;
         $profile['parse_metadata'] = self::metadataRule($candidate['parse_metadata'] ?? null, 'Parse metadata (FROM:TO)');
         $profile['replace_metadata'] = self::metadataRule($candidate['replace_metadata'] ?? null, 'Replace metadata');
 
         // Keep the language profiles meaningful if a client sends nonsense.
-        if ($id === 'language_video' && $profile['media'] === 'audio') {
+        if ($id === 'language_video' && $profile['media'] !== 'video') {
             $profile['media'] = 'video';
         }
-        if ($id === 'language_audio' && $profile['media'] === 'video') {
+        if ($id === 'language_audio' && $profile['media'] !== 'audio') {
             $profile['media'] = 'audio';
         }
 

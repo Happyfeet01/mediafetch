@@ -42,10 +42,11 @@
               <select v-model="profile.media">
                 <option value="audio">{{ tr('Audio') }}</option>
                 <option value="video">{{ tr('Video') }}</option>
+                <option value="both">{{ tr('Video + audio') }}</option>
               </select>
             </label>
 
-            <template v-if="profile.media === 'audio'">
+            <template v-if="profile.media === 'audio' || profile.media === 'both'">
               <label>
                 {{ tr('Audio format') }}
                 <select v-model="profile.audio_format">
@@ -67,7 +68,7 @@
               </label>
             </template>
 
-            <template v-else>
+            <template v-if="profile.media === 'video' || profile.media === 'both'">
               <label>
                 {{ tr('Video quality') }}
                 <select v-model="profile.video_quality">
@@ -86,6 +87,26 @@
                   <option value="webm">WebM</option>
                 </select>
               </label>
+            </template>
+
+            <template v-if="profile.media === 'both'">
+              <label>
+                {{ tr('Audio and video storage') }}
+                <select v-model="profile.media_layout">
+                  <option value="together">{{ tr('Same folder') }}</option>
+                  <option value="separate">{{ tr('Separate folders') }}</option>
+                </select>
+              </label>
+              <template v-if="profile.media_layout === 'separate'">
+                <label>
+                  {{ tr('Audio subfolder') }}
+                  <input v-model.trim="profile.audio_subfolder" type="text" maxlength="120" placeholder="Audio" />
+                </label>
+                <label>
+                  {{ tr('Video subfolder') }}
+                  <input v-model.trim="profile.video_subfolder" type="text" maxlength="120" placeholder="Video" />
+                </label>
+              </template>
             </template>
 
             <label class="mediafetch-profile-wide">
@@ -147,10 +168,13 @@
               {{ tr('Subtitle languages') }}
               <input v-model.trim="profile.subtitle_languages" type="text" placeholder="de,en" />
             </label>
-            <label class="mediafetch-profile-check mediafetch-profile-wide">
+            <label v-if="profile.media !== 'both'" class="mediafetch-profile-check mediafetch-profile-wide">
               <input v-model="profile.keep_original" type="checkbox" />
               <span>{{ tr('Keep unsplit original') }}</span>
             </label>
+            <p v-if="profile.media === 'both'" class="mediafetch-profiles-note">
+              {{ tr('Video + audio keeps a merged video and an audio file. With Split chapters, the audio is split into chapter files and the full audio is removed; the video remains a full file.') }}
+            </p>
             <label class="mediafetch-profile-wide">
               {{ tr('Metadata parser (FROM:TO)') }}
               <input v-model.trim="profile.parse_metadata" type="text" placeholder="%(title)s:(?P<artist>.+?) - (?P<title>.+)" />

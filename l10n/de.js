@@ -284,5 +284,13 @@ OC.L10N.register("mediafetch", {
   "Use profile": "Profil verwenden",
   "Delete": "Löschen",
   "URL and profile loaded. Adjust options and start the download.": "URL und Profil geladen. Optionen anpassen und Download starten.",
-  "Recent Downloads": "Letzte Downloads"
+  "Recent Downloads": "Letzte Downloads",
+  "Video + audio": "Video + Audio",
+  "Audio and video storage": "Speicherung von Audio und Video",
+  "Same folder": "Gleicher Ordner",
+  "Separate folders": "Getrennte Ordner",
+  "Audio subfolder": "Audio-Unterordner",
+  "Video subfolder": "Video-Unterordner",
+  "Keep the full video and audio files": "Vollständige Video- und Audiodateien behalten",
+  "Video + audio keeps a merged video and an audio file. With Split chapters, the audio is split into chapter files and the full audio is removed; the video remains a full file.": "Video + Audio behält ein zusammengeführtes Video und eine Audiodatei. Mit „Kapitel teilen“ wird die Audiodatei in Kapiteldateien aufgeteilt und die vollständige Audiodatei entfernt; das Video bleibt eine vollständige Datei."
 }, "nplurals=2; plural=(n != 1);");
