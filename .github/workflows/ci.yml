@@ -60,6 +60,9 @@ jobs:
       - name: Test existing media output planning
         run: php tests/existing-media.php
 
+      - name: Fuzz profile templates and metadata
+        run: php tests/fuzz-profiles.php
+
       - name: Test Academic Torrents and Internet Archive providers
         run: php tests/search-providers.php
 

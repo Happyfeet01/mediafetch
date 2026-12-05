@@ -66,6 +66,7 @@ jobs:
           php tests/download-profiles.php
           php tests/workspace-layout.php
           php tests/existing-media.php
+          php tests/fuzz-profiles.php
           php tests/search-providers.php
           php tests/index-template.php
           npm install --include=dev --no-audit --no-fund

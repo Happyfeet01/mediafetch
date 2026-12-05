@@ -11,6 +11,7 @@ All notable changes to MediaFetch will be documented in this file.
 - One editable **Language** profile replaces the separate Language (video)/Language (audio) profiles; media type is selectable like the other profiles.
 - Deterministic tests for both-mode workspace layout and cleanup, including separate Audio/Video folders and intermediate/full-audio removal.
 - CI and release builds now run the workspace-layout and existing-media planning tests.
+- Added an exhaustive profile/template/metadata fuzz test (4,384 deterministic + 2,500 random cases) to CI and release builds.
 
 ### Changed
 
