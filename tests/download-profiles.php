@@ -106,4 +106,35 @@ $invalidApplied = DownloadProfiles::apply([], $invalidTemplate);
 verify($invalidApplied['settings']['output'] === $defaults['movie']['output_template'],
     'Invalid output template must fall back to the profile default');
 
+// Shell metacharacters are passed as one yt-dlp argument (no shell), and must
+// never execute through profile validation.
+$markers = [];
+foreach ([
+    '; touch mf_pwn1.%(ext)s',
+    '$(touch mf_pwn2).%(ext)s',
+    '`touch mf_pwn3`.%(ext)s',
+    '| touch mf_pwn4.%(ext)s',
+    '&& touch mf_pwn5.%(ext)s',
+] as $index => $payload) {
+    $marker = getcwd() . DIRECTORY_SEPARATOR . 'mf_pwn' . ($index + 1);
+    $markers[] = $marker;
+    $candidate = profile('movie');
+    $candidate['output_template'] = $payload;
+    $applied = DownloadProfiles::apply([], $candidate);
+    verify($applied['settings']['output'] === $payload,
+        'Shell metacharacters must be passed literally, not rewritten: ' . $payload);
+    verify(!file_exists($marker), 'Output template executed a shell command: ' . $payload);
+}
+foreach ($markers as $marker) {
+    @unlink($marker);
+}
+
+foreach (['../bad/%(ext)s', '/abs/%(ext)s', 'a\\b.%(ext)s', "a\0b.%(ext)s", 'a/%(ext)s', 'a..%(ext)s'] as $bad) {
+    $candidate = profile('movie');
+    $candidate['output_template'] = $bad;
+    $applied = DownloadProfiles::apply([], $candidate);
+    verify($applied['settings']['output'] === $defaults['movie']['output_template'],
+        'Path-like output template must fall back: ' . $bad);
+}
+
 echo "yt-dlp download profiles passed.\n";
