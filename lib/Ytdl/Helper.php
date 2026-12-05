@@ -7,7 +7,6 @@ use OCA\NCDownloader\Tools\Helper as ToolsHelper;
 class Helper
 {
     public $file = null;
-    protected $pid = 0;
     protected $dbconn;
     protected $tablename;
     protected $user;
@@ -210,14 +209,8 @@ class Helper
         }
     }
 
-    public function setPid($pid)
-    {
-        $this->pid = $pid;
-    }
-
     public function updateCurrentPid(int $pid): void
     {
-        $this->pid = $pid;
         if (!$this->gid) {
             return;
         }

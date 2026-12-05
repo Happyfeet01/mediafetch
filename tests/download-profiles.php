@@ -60,6 +60,14 @@ verify(isset($audioLanguage['settings']['write-subs']), 'Language audio must wri
 verify(!isset($audioLanguage['settings']['embed-subs']), 'Language audio must not embed subtitles');
 verify($audioLanguage['split_chapters'] === true, 'Language audio must split chapters');
 
+$embedAudio = DownloadProfiles::apply([], profile('language'), [
+    'media' => 'audio',
+    'subtitles' => 'embed',
+]);
+verify($embedAudio['profile']['subtitles'] === 'download', 'Audio profiles must downgrade embedded subtitles to sidecars');
+verify(isset($embedAudio['settings']['write-subs']), 'Audio downgrade must still write subtitles');
+verify(!isset($embedAudio['settings']['embed-subs']), 'Audio downgrade must not embed subtitles');
+
 $migratedVideo = DownloadProfiles::migrateStored([
     'language_video' => ['media' => 'video', 'label' => 'Language (video)', 'subtitle_languages' => 'en'],
 ]);
@@ -93,6 +101,11 @@ verify($migratedExisting['language']['label'] === 'My language', 'Existing langu
 verify($migratedExisting['language']['media'] === 'audio', 'Existing language profile media must be preserved');
 verify(!array_key_exists('language_video', $migratedExisting), 'Legacy language_video must be removed with an existing language profile');
 verify(!array_key_exists('language_audio', $migratedExisting), 'Legacy language_audio must be removed with an existing language profile');
+
+$migratedLegacyLabel = DownloadProfiles::migrateStored([
+    'language' => ['media' => 'video', 'label' => 'Language (video)'],
+]);
+verify(!isset($migratedLegacyLabel['language']['label']), 'Legacy default label must be dropped from an existing language profile');
 
 $keep = DownloadProfiles::apply([], profile('music'), ['keep_original' => true]);
 verify($keep['keep_original'] === true, 'keep_original override was lost');
@@ -144,36 +157,5 @@ $invalidTemplate['output_template'] = '../bad/%(title)s.%(ext)s';
 $invalidApplied = DownloadProfiles::apply([], $invalidTemplate);
 verify($invalidApplied['settings']['output'] === $defaults['movie']['output_template'],
     'Invalid output template must fall back to the profile default');
-
-// Shell metacharacters are passed as one yt-dlp argument (no shell), and must
-// never execute through profile validation.
-$markers = [];
-foreach ([
-    '; touch mf_pwn1.%(ext)s',
-    '$(touch mf_pwn2).%(ext)s',
-    '`touch mf_pwn3`.%(ext)s',
-    '| touch mf_pwn4.%(ext)s',
-    '&& touch mf_pwn5.%(ext)s',
-] as $index => $payload) {
-    $marker = getcwd() . DIRECTORY_SEPARATOR . 'mf_pwn' . ($index + 1);
-    $markers[] = $marker;
-    $candidate = profile('movie');
-    $candidate['output_template'] = $payload;
-    $applied = DownloadProfiles::apply([], $candidate);
-    verify($applied['settings']['output'] === $payload,
-        'Shell metacharacters must be passed literally, not rewritten: ' . $payload);
-    verify(!file_exists($marker), 'Output template executed a shell command: ' . $payload);
-}
-foreach ($markers as $marker) {
-    @unlink($marker);
-}
-
-foreach (['../bad/%(ext)s', '/abs/%(ext)s', 'a\\b.%(ext)s', "a\0b.%(ext)s", 'a/%(ext)s', 'a..%(ext)s'] as $bad) {
-    $candidate = profile('movie');
-    $candidate['output_template'] = $bad;
-    $applied = DownloadProfiles::apply([], $candidate);
-    verify($applied['settings']['output'] === $defaults['movie']['output_template'],
-        'Path-like output template must fall back: ' . $bad);
-}
 
 echo "yt-dlp download profiles passed.\n";

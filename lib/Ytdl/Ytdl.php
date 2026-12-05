@@ -290,7 +290,6 @@ class Ytdl
             $pid = (int) $process->getPid();
             if ($pid > 0) {
                 $data['pid'] = $pid;
-                $this->helper->setPid($pid);
                 $this->helper->updateCurrentPid($pid);
             }
             $process->wait(function ($type, $buffer) use ($data) {
@@ -309,6 +308,7 @@ class Ytdl
             $this->drainCompletedFiles();
         } catch (ProcessSignaledException $e) {
             $this->drainCompletedFiles();
+            $this->helper->updateAllStatus(Helper::STATUS['ERROR'], true);
             return ['error' => 'Download cancelled.'];
         } catch (ProcessTimedOutException $e) {
             $this->helper->updateAllStatus(Helper::STATUS['ERROR'], true);

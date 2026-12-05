@@ -23,8 +23,13 @@ final class ExistingMedia
     ) {
     }
 
+    private static function resolveAudioFormat(mixed $format): string
+    {
+        return in_array($format, ['mp3', 'm4a', 'opus', 'flac'], true) ? $format : 'mp3';
+    }
+
     /**
-     * @return list<array{kind:string,relative:string,start:?float,duration:?float}>
+     * @return list<array{kind:'audio'|'video',relative:string,start:?float,duration:?float}>
      */
     public static function planOutputs(string $localPath, array $probe, array $profile): array
     {
@@ -33,10 +38,7 @@ final class ExistingMedia
         if (!in_array($media, ['audio', 'video', 'both'], true)) {
             $media = 'video';
         }
-        $audioFormat = (string) ($profile['audio_format'] ?? '');
-        if (!in_array($audioFormat, ['mp3', 'm4a', 'opus', 'flac'], true)) {
-            $audioFormat = 'mp3';
-        }
+        $audioFormat = self::resolveAudioFormat($profile['audio_format'] ?? null);
         $sourceExt = strtolower(pathinfo($localPath, PATHINFO_EXTENSION));
         $videoExt = $sourceExt !== '' ? $sourceExt : 'mp4';
         $split = (bool) ($profile['split_chapters'] ?? false) && $chapters !== [];
@@ -115,15 +117,12 @@ final class ExistingMedia
         $profile = $applied['profile'];
         $probe = $this->probe($localPath);
         $jobs = self::planOutputs($localPath, $probe, $profile);
-        $audioFormat = in_array($profile['audio_format'], ['mp3', 'm4a', 'opus', 'flac'], true)
-            ? $profile['audio_format'] : 'mp3';
+        $audioFormat = self::resolveAudioFormat($profile['audio_format'] ?? null);
 
         $workspace = $this->importer->createWorkspace($uid);
-        $outputs = [];
 
         try {
             $ffmpeg = Helper::findBinaryPath('ffmpeg') ?: '/usr/bin/ffmpeg';
-            $created = [];
             foreach ($jobs as $job) {
                 $relative = $job['relative'];
                 $destination = $workspace . '/' . $relative;
@@ -166,9 +165,6 @@ final class ExistingMedia
                 $process->run();
                 if (!$process->isSuccessful()) {
                     throw new \RuntimeException($process->getErrorOutput() ?: 'ffmpeg failed');
-                }
-                if (is_file($destination)) {
-                    $created[] = $relative;
                 }
             }
 

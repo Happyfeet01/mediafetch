@@ -21,6 +21,8 @@ final class DownloadProfiles
     private const AUDIO_FORMATS = ['mp3', 'm4a', 'opus', 'flac', 'best'];
     private const PLAYLIST_MODES = ['auto', 'yes', 'no'];
     private const SUBTITLE_MODES = ['none', 'download', 'embed'];
+    private const RETIRED_PROFILE_IDS = ['language_video', 'language_audio'];
+    private const LEGACY_LANGUAGE_LABELS = ['Language (video)', 'Language (audio)'];
 
     public static function defaults(): array
     {
@@ -186,14 +188,16 @@ final class DownloadProfiles
                 $stored['language'] = $stored['language_audio'];
                 $stored['language']['media'] = 'audio';
             }
-
-            if (isset($stored['language']['label'])
-                && in_array((string) $stored['language']['label'], ['Language (video)', 'Language (audio)'], true)) {
-                unset($stored['language']['label']);
-            }
         }
 
-        unset($stored['language_video'], $stored['language_audio']);
+        foreach (self::RETIRED_PROFILE_IDS as $retired) {
+            unset($stored[$retired]);
+        }
+
+        if (isset($stored['language']['label'])
+            && in_array((string) $stored['language']['label'], self::LEGACY_LANGUAGE_LABELS, true)) {
+            unset($stored['language']['label']);
+        }
 
         return $stored;
     }
@@ -211,7 +215,7 @@ final class DownloadProfiles
     public static function save(string $uid, array $profiles, ?IConfig $config = null): array
     {
         $defaults = self::defaults();
-        $stored = [];
+        $candidates = [];
 
         foreach ($profiles as $profile) {
             if (!is_array($profile)) {
@@ -221,9 +225,18 @@ final class DownloadProfiles
             if (!preg_match('/^[a-z0-9][a-z0-9_-]{1,32}$/', $id)) {
                 continue;
             }
+            $candidates[$id] = $profile;
+        }
+
+        // Retired ids are folded into the merged profile so they cannot
+        // reappear as custom profiles.
+        $candidates = self::migrateStored($candidates);
+
+        $stored = [];
+        foreach ($candidates as $id => $candidate) {
             $base = $defaults[$id] ?? self::customBase();
-            $stored[$id] = self::sanitize($profile, $base, $id);
-            $stored[$id]['label'] = self::label($profile['label'] ?? '', $base['label']);
+            $stored[$id] = self::sanitize($candidate, $base, (string) $id);
+            $stored[$id]['label'] = self::label($candidate['label'] ?? '', $base['label']);
         }
 
         $config = $config ?? \OC::$server->get(IConfig::class);
@@ -441,6 +454,10 @@ final class DownloadProfiles
         }
         if (isset($candidate['subtitles']) && in_array($candidate['subtitles'], self::SUBTITLE_MODES, true)) {
             $profile['subtitles'] = $candidate['subtitles'];
+        }
+        if ($profile['media'] === 'audio' && $profile['subtitles'] === 'embed') {
+            // Subtitles cannot be embedded into an audio-only output.
+            $profile['subtitles'] = 'download';
         }
         if (isset($candidate['subtitle_languages'])) {
             $languages = trim((string) $candidate['subtitle_languages']);

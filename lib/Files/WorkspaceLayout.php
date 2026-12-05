@@ -8,6 +8,14 @@ use Psr\Log\LoggerInterface;
 
 final class WorkspaceLayout
 {
+    private const AUDIO_EXTENSIONS = ['m4a', 'mp3', 'opus', 'flac', 'ogg', 'wav'];
+    private const VIDEO_EXTENSIONS = ['mp4', 'mkv', 'webm', 'mov', 'avi'];
+    private const SUBTITLE_EXTENSIONS = ['vtt', 'srt', 'ass'];
+    private const ROOT_MEDIA_EXTENSIONS = ['mp4', 'mkv', 'webm', 'm4a', 'mp3', 'opus', 'flac', 'ogg'];
+    private const NON_ROOT_MEDIA_EXTENSIONS = [
+        'mp4', 'mkv', 'webm', 'm4a', 'mp3', 'opus', 'flac', 'ogg', 'vtt', 'srt', 'ass',
+    ];
+
     public function __construct(private ?LoggerInterface $logger = null)
     {
     }
@@ -27,9 +35,11 @@ final class WorkspaceLayout
         if ($relative === '' || str_contains($relative, DIRECTORY_SEPARATOR)) {
             return false;
         }
-        return in_array(strtolower(pathinfo($relative, PATHINFO_EXTENSION)), [
-            'mp4', 'mkv', 'webm', 'm4a', 'mp3', 'opus', 'flac', 'ogg',
-        ], true);
+        return in_array(
+            strtolower(pathinfo($relative, PATHINFO_EXTENSION)),
+            self::ROOT_MEDIA_EXTENSIONS,
+            true
+        );
     }
 
     public function hasNonRootMedia(string $workspace): bool
@@ -41,7 +51,6 @@ final class WorkspaceLayout
             new \RecursiveDirectoryIterator($workspace, \FilesystemIterator::SKIP_DOTS),
             \RecursiveIteratorIterator::LEAVES_ONLY
         );
-        $allowed = ['mp4', 'mkv', 'webm', 'm4a', 'mp3', 'opus', 'flac', 'ogg', 'vtt', 'srt', 'ass'];
         foreach ($iterator as $file) {
             if (!$file->isFile() || $file->isLink()) {
                 continue;
@@ -53,7 +62,7 @@ final class WorkspaceLayout
                 || str_contains($path, '/.mediafetch')) {
                 continue;
             }
-            if (in_array(strtolower($file->getExtension()), $allowed, true)) {
+            if (in_array(strtolower($file->getExtension()), self::NON_ROOT_MEDIA_EXTENSIONS, true)) {
                 return true;
             }
         }
@@ -75,8 +84,6 @@ final class WorkspaceLayout
             return;
         }
 
-        $audioExtensions = ['m4a', 'mp3', 'opus', 'flac', 'ogg', 'wav'];
-        $videoExtensions = ['mp4', 'mkv', 'webm', 'mov', 'avi'];
         $root = rtrim($workspace, '/');
         $videoStems = [];
         $audioFiles = [];
@@ -86,9 +93,9 @@ final class WorkspaceLayout
                 continue;
             }
             $extension = strtolower(pathinfo($file, PATHINFO_EXTENSION));
-            if (in_array($extension, $videoExtensions, true)) {
+            if (in_array($extension, self::VIDEO_EXTENSIONS, true)) {
                 $videoStems[pathinfo($file, PATHINFO_FILENAME)] = true;
-            } elseif (in_array($extension, $audioExtensions, true)) {
+            } elseif (in_array($extension, self::AUDIO_EXTENSIONS, true)) {
                 $audioFiles[] = $file;
             }
         }
@@ -106,7 +113,7 @@ final class WorkspaceLayout
             if (dirname($path) === $root) {
                 continue;
             }
-            if (in_array(strtolower($file->getExtension()), $audioExtensions, true)) {
+            if (in_array(strtolower($file->getExtension()), self::AUDIO_EXTENSIONS, true)) {
                 $hasChapterAudio = true;
                 break;
             }
@@ -157,9 +164,6 @@ final class WorkspaceLayout
             return;
         }
 
-        $audioExtensions = ['m4a', 'mp3', 'opus', 'flac', 'ogg', 'wav'];
-        $videoExtensions = ['mp4', 'mkv', 'webm', 'mov', 'avi'];
-        $subtitleExtensions = ['vtt', 'srt', 'ass'];
         $files = [];
 
         $iterator = new \RecursiveIteratorIterator(
@@ -179,9 +183,9 @@ final class WorkspaceLayout
 
         foreach ($files as $path) {
             $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-            if (in_array($extension, $audioExtensions, true)) {
+            if (in_array($extension, self::AUDIO_EXTENSIONS, true)) {
                 $folder = $audioFolder;
-            } elseif (in_array($extension, $videoExtensions, true) || in_array($extension, $subtitleExtensions, true)) {
+            } elseif (in_array($extension, self::VIDEO_EXTENSIONS, true) || in_array($extension, self::SUBTITLE_EXTENSIONS, true)) {
                 $folder = $videoFolder;
             } else {
                 continue;
