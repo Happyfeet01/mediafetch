@@ -66,11 +66,6 @@
             {{ tr('Start download') }}
           </actionButton>
         </div>
-        <div v-if="downloadType === 'ytdl'" class="download-profile-settings-bottom">
-          <button type="button" class="download-profile-settings" @click="openProfileSettings">
-            {{ tr('Open profile settings') }}
-          </button>
-        </div>
       </div>
       <searchInput
         v-else
@@ -131,9 +126,6 @@ export default {
     tr(message) { return t(APP_ID, message); },
     configureProfiles() {
       window.location.href = this.settings.settings.personal_url;
-    },
-    openProfileSettings() {
-      window.open(this.settings.settings.personal_url, '_blank', 'noopener');
     },
     profileChanged() {
       if (this.selectedProfile === "personal") {
@@ -252,18 +244,13 @@ export default {
   .download-profile-actions {
     margin: 8px 0 0;
   }
-  .download-profile-config,
-  .download-profile-settings {
+  .download-profile-config {
     padding: 6px 12px;
     border: 1px solid var(--color-border, #ccc);
     border-radius: var(--border-radius-element, 8px);
     background: var(--color-main-background, #fff);
     color: var(--color-main-text, #222);
     cursor: pointer;
-  }
-  .download-profile-settings-bottom {
-    flex: 1 1 100%;
-    margin-top: 8px;
   }
   .download-source-row {
     display: flex;

@@ -85,8 +85,8 @@ final class DownloadProfiles
                 'subtitle_languages' => '',
                 'keep_original' => true,
             ],
-            'language_video' => [
-                'label' => 'Language (video)',
+            'language' => [
+                'label' => 'Language',
                 'target' => '/Languages',
                 'media' => 'video',
                 'audio_format' => 'mp3',
@@ -104,26 +104,6 @@ final class DownloadProfiles
                 'subtitles' => 'embed',
                 'subtitle_languages' => 'en',
                 'keep_original' => true,
-            ],
-            'language_audio' => [
-                'label' => 'Language (audio)',
-                'target' => '/Languages',
-                'media' => 'audio',
-                'audio_format' => 'mp3',
-                'audio_quality' => '0',
-                'video_quality' => 'best',
-                'video_format' => 'mp4',
-                'split_chapters' => true,
-                'chapter_template' => self::DEFAULT_CHAPTER_TEMPLATE,
-                'subfolder' => '%(title).80s',
-                'output_template' => '%(title)s.%(ext)s',
-                'playlist' => 'no',
-                'embed_metadata' => true,
-                'embed_thumbnail' => true,
-                'embed_chapters' => false,
-                'subtitles' => 'download',
-                'subtitle_languages' => 'en',
-                'keep_original' => false,
             ],
             'entertainment' => [
                 'label' => 'Entertainment',
@@ -156,7 +136,7 @@ final class DownloadProfiles
     public static function all(string $uid, ?IConfig $config = null): array
     {
         $defaults = self::defaults();
-        $stored = self::load($uid, $config);
+        $stored = self::migrateStored(self::load($uid, $config));
         $profiles = [];
         $position = 10;
 
@@ -190,6 +170,32 @@ final class DownloadProfiles
         });
 
         return $profiles;
+    }
+
+    /**
+     * Merge the retired language_video/language_audio entries into the single
+     * language profile. Legacy keys are always removed so they cannot surface
+     * as custom profiles.
+     */
+    public static function migrateStored(array $stored): array
+    {
+        if (!isset($stored['language'])) {
+            if (isset($stored['language_video']) && is_array($stored['language_video'])) {
+                $stored['language'] = $stored['language_video'];
+            } elseif (isset($stored['language_audio']) && is_array($stored['language_audio'])) {
+                $stored['language'] = $stored['language_audio'];
+                $stored['language']['media'] = 'audio';
+            }
+
+            if (isset($stored['language']['label'])
+                && in_array((string) $stored['language']['label'], ['Language (video)', 'Language (audio)'], true)) {
+                unset($stored['language']['label']);
+            }
+        }
+
+        unset($stored['language_video'], $stored['language_audio']);
+
+        return $stored;
     }
 
     public static function get(string $uid, string $id, ?IConfig $config = null): ?array
@@ -460,14 +466,6 @@ final class DownloadProfiles
         $profile['video_subfolder'] = $videoSubfolder === '' ? 'Video' : $videoSubfolder;
         $profile['parse_metadata'] = self::metadataRule($candidate['parse_metadata'] ?? null, 'Parse metadata (FROM:TO)');
         $profile['replace_metadata'] = self::metadataRule($candidate['replace_metadata'] ?? null, 'Replace metadata');
-
-        // Keep the language profiles meaningful if a client sends nonsense.
-        if ($id === 'language_video' && $profile['media'] !== 'video') {
-            $profile['media'] = 'video';
-        }
-        if ($id === 'language_audio' && $profile['media'] !== 'audio') {
-            $profile['media'] = 'audio';
-        }
 
         return $profile;
     }

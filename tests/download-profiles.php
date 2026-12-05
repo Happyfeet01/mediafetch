@@ -22,7 +22,7 @@ function profile(string $id): array
 
 $defaults = DownloadProfiles::defaults();
 verify(array_keys($defaults) === [
-    'music', 'movie', 'education', 'language_video', 'language_audio', 'entertainment',
+    'music', 'movie', 'education', 'language', 'entertainment',
 ], 'Unexpected built-in profile set');
 
 $music = DownloadProfiles::apply([], profile('music'));
@@ -43,17 +43,56 @@ verify(isset($movie['settings']['format']), 'Movie must set a video format expre
 verify($movie['settings']['merge-output-format'] === 'mp4', 'Movie must merge to MP4');
 verify(!isset($movie['settings']['split-chapters']), 'Movie must not enable chapter splitting');
 
-$videoLanguage = DownloadProfiles::apply([], profile('language_video'));
-verify($videoLanguage['media'] === 'video', 'Language (video) must be video');
-verify(isset($videoLanguage['settings']['write-subs']), 'Language (video) must write subtitles');
-verify(isset($videoLanguage['settings']['embed-subs']), 'Language (video) must embed subtitles');
-verify(isset($videoLanguage['settings']['sub-langs']), 'Language (video) must set subtitle languages');
+$language = DownloadProfiles::apply([], profile('language'));
+verify($language['media'] === 'video', 'Language must default to video');
+verify($language['split_chapters'] === true, 'Language must split chapters by default');
+verify($language['keep_original'] === true, 'Language must keep the unsplit original by default');
+verify(isset($language['settings']['write-subs']), 'Language must write subtitles');
+verify(isset($language['settings']['embed-subs']), 'Language must embed subtitles');
+verify($language['settings']['sub-langs'] === 'en', 'Language must default to English subtitles');
 
-$audioLanguage = DownloadProfiles::apply([], profile('language_audio'));
-verify($audioLanguage['media'] === 'audio', 'Language (audio) must be audio');
-verify(isset($audioLanguage['settings']['write-subs']), 'Language (audio) must write sidecar subtitles');
-verify(!isset($audioLanguage['settings']['embed-subs']), 'Language (audio) must not embed subtitles in audio');
-verify($audioLanguage['split_chapters'] === true, 'Language (audio) must split chapters');
+$audioLanguage = DownloadProfiles::apply([], profile('language'), [
+    'media' => 'audio',
+    'subtitles' => 'download',
+]);
+verify($audioLanguage['media'] === 'audio', 'Language media override must select audio');
+verify(isset($audioLanguage['settings']['write-subs']), 'Language audio must write sidecar subtitles');
+verify(!isset($audioLanguage['settings']['embed-subs']), 'Language audio must not embed subtitles');
+verify($audioLanguage['split_chapters'] === true, 'Language audio must split chapters');
+
+$migratedVideo = DownloadProfiles::migrateStored([
+    'language_video' => ['media' => 'video', 'label' => 'Language (video)', 'subtitle_languages' => 'en'],
+]);
+verify(isset($migratedVideo['language']), 'language_video must migrate to language');
+verify($migratedVideo['language']['media'] === 'video', 'language_video migration must stay video');
+verify(!isset($migratedVideo['language']['label']), 'Legacy default language label must be dropped');
+verify(!array_key_exists('language_video', $migratedVideo), 'language_video must be removed after migration');
+verify(!array_key_exists('language_audio', $migratedVideo), 'language_audio must not appear after migration');
+
+$migratedAudio = DownloadProfiles::migrateStored([
+    'language_audio' => ['media' => 'video', 'subtitle_languages' => 'en'],
+]);
+verify(isset($migratedAudio['language']), 'language_audio must migrate to language');
+verify($migratedAudio['language']['media'] === 'audio', 'language_audio migration must select audio');
+verify(!array_key_exists('language_audio', $migratedAudio), 'language_audio must be removed after migration');
+
+$migratedBoth = DownloadProfiles::migrateStored([
+    'language_video' => ['media' => 'video'],
+    'language_audio' => ['media' => 'audio'],
+]);
+verify($migratedBoth['language']['media'] === 'video', 'language_video must win when both legacy profiles exist');
+verify(!array_key_exists('language_video', $migratedBoth), 'language_video must be removed when both exist');
+verify(!array_key_exists('language_audio', $migratedBoth), 'language_audio must be removed when both exist');
+
+$migratedExisting = DownloadProfiles::migrateStored([
+    'language' => ['media' => 'audio', 'label' => 'My language'],
+    'language_video' => ['media' => 'video'],
+    'language_audio' => ['media' => 'audio'],
+]);
+verify($migratedExisting['language']['label'] === 'My language', 'Existing language profile must be preserved');
+verify($migratedExisting['language']['media'] === 'audio', 'Existing language profile media must be preserved');
+verify(!array_key_exists('language_video', $migratedExisting), 'Legacy language_video must be removed with an existing language profile');
+verify(!array_key_exists('language_audio', $migratedExisting), 'Legacy language_audio must be removed with an existing language profile');
 
 $keep = DownloadProfiles::apply([], profile('music'), ['keep_original' => true]);
 verify($keep['keep_original'] === true, 'keep_original override was lost');

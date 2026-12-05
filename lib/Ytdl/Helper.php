@@ -162,6 +162,9 @@ class Helper
     {
         $this->status = $status;
         $gids = $this->gids;
+        if (!$preserveTerminal && $this->placeholderGid) {
+            $gids[] = $this->placeholderGid;
+        }
         if ($gids === [] && $this->placeholderGid) {
             $gids[] = $this->placeholderGid;
         }

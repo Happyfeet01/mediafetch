@@ -8,12 +8,18 @@ All notable changes to MediaFetch will be documented in this file.
 
 ### Added
 
+- One editable **Language** profile replaces the separate Language (video)/Language (audio) profiles; media type is selectable like the other profiles.
 - Deterministic tests for both-mode workspace layout and cleanup, including separate Audio/Video folders and intermediate/full-audio removal.
 - CI and release builds now run the workspace-layout and existing-media planning tests.
+
+### Changed
+
+- Removed the duplicate "Open profile settings" button from the download page; keep the single "Configure profiles" action next to the profile selector.
 
 ### Fixed
 
 - Existing Nextcloud media now supports the Video + audio mode, including the separate Audio/Video layout.
+- A partially failed yt-dlp job that salvaged completed files is now marked Complete instead of Error.
 
 ## [2.1.0]
 

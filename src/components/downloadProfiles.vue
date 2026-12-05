@@ -37,7 +37,7 @@
               </div>
             </label>
 
-            <label v-if="!isLanguageProfile(profile)">
+            <label>
               {{ tr('Media type') }}
               <select v-model="profile.media">
                 <option value="audio">{{ tr('Audio') }}</option>
@@ -262,9 +262,6 @@ export default {
     tr(message) { return helper.t(message) },
     nextOrder() {
       return this.profiles.reduce((max, profile) => Math.max(max, Number(profile.order) || 0), 0) + 10
-    },
-    isLanguageProfile(profile) {
-      return String(profile.id || '').startsWith('language_')
     },
     normalizeProfiles(data) {
       if (!data || typeof data !== 'object') return []
