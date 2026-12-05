@@ -194,13 +194,13 @@ An empty section is valid. Users only need to add entries when they intentionall
 
 A graphical assistant offers common video/audio format choices, MP3 conversion, available metadata and thumbnail embedding, subtitles, playlists, speed limits and filename templates. The original advanced options editor is now tucked into an expandable section on the personal settings page, and options already represented by the graphical assistant are not duplicated there. Saving advanced-only parameters preserves the graphical settings. The graphical assistant saves the same personal configuration as the advanced editor; it is not a separate downloader, and these are not per-job profiles.
 
-The settings page uses responsive fields on mobile devices. The main download form uses a download profile; choose **My personal settings** to use the saved personal yt-dlp configuration instead.
+The settings page uses responsive fields on mobile devices. The main download form defaults to the most recently used profile (falling back to the newest profile) and offers a one-time folder choice the first time a profile is used. Choose **Advanced (personal yt-dlp settings)** to use the saved personal yt-dlp configuration instead of a profile.
 
 ### Download profiles
 
 The download form uses a **Download profile** selector. Built-in profiles are **Music**, **Movie**, **Education**, **Language** and **Entertainment**. The **Language** profile has a selectable media type like the other profiles, so one profile covers language video and language audio. Each profile supplies a target folder, media type, quality, format, whole-file and chapter naming, chapter splitting, per-video subfolder, playlist handling, metadata, subtitles and unsplit-original choice. Video profiles can use **Video + audio**: MediaFetch keeps the merged video and also creates a separate audio file. Choose **Same folder** or **Separate folders**; separate mode uses configurable audio/video subfolder names (default `Audio` and `Video`). With chapter splitting enabled, the audio is split into chapter files and the full audio is removed while the video remains a full file. Profiles are editable per user in Personal Settings → Download profiles. The target-folder picker in the download form overrides the profile folder for one download.
 
-Profiles are server-validated. The editor supports renaming, duplicating, reordering, hiding/deleting and restoring all defaults. The older per-download preset ids remain accepted for previously queued or re-downloaded items.
+Profiles are server-validated. The editor supports renaming, duplicating, reordering, hiding/deleting and restoring all defaults. The older per-download preset ids remain accepted for previously queued or re-downloaded items. The download form remembers the last profile per user in the browser; the first time a profile is selected it offers to set that profile folder and remembers the choice.
 
 ### YouTube radio and playlist links
 

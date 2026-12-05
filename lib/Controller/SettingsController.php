@@ -238,6 +238,29 @@ class SettingsController extends Controller
     /**
      * @NoAdminRequired
      */
+    public function saveProfileTarget()
+    {
+        $id = trim((string) $this->request->getParam('id', ''));
+        $target = DownloadProfiles::normalizeTarget($this->request->getParam('target'));
+        $profiles = DownloadProfiles::all($this->uid);
+        if ($id === '' || !isset($profiles[$id])) {
+            return new JSONResponse(['error' => 'Unknown download profile.', 'status' => false], 400);
+        }
+        if ($target === null) {
+            return new JSONResponse(['error' => 'Invalid download folder.', 'status' => false], 400);
+        }
+        $profiles[$id]['target'] = $target;
+        try {
+            $saved = DownloadProfiles::save($this->uid, array_values($profiles));
+        } catch (\Throwable $e) {
+            return new JSONResponse(['error' => $e->getMessage(), 'status' => false], 400);
+        }
+        return new JSONResponse(['status' => true, 'profiles' => $saved]);
+    }
+
+    /**
+     * @NoAdminRequired
+     */
     public function deleteYtdl()
     {
         $saved = $this->settings->getYtdl();

@@ -12,6 +12,7 @@ All notable changes to MediaFetch will be documented in this file.
 - Deterministic tests for both-mode workspace layout and cleanup, including separate Audio/Video folders and intermediate/full-audio removal.
 - CI and release builds now run the workspace-layout and existing-media planning tests.
 - Added an exhaustive profile/template/metadata fuzz test (4,384 deterministic + 2,500 random cases) to CI and release builds.
+- The download form now defaults to the most recently used profile, offers a folder choice the first time a profile is used, and labels the personal-settings option as advanced.
 
 ### Changed
 

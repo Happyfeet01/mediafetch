@@ -126,6 +126,7 @@ class MainController extends Controller
             'ncd_disable_bt' => $this->disableBtNonAdmin,
             'ncd_downloader_dir' => Helper::getSettings('ncd_downloader_dir'),
             'disallow_aria2_settings' => Helper::getAdminSettings('disallow_aria2_settings'),
+            'uid' => $this->uid,
             'profiles' => DownloadProfiles::all($this->uid),
             'recent' => $this->dbconn->getRecentByUid($this->uid, 8),
         ]);

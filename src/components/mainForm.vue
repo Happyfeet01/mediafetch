@@ -44,10 +44,10 @@
         <div v-if="downloadType === 'ytdl'" class="download-preset-row">
           <label for="select-value-profile">{{ tr('Download profile') }}</label>
           <select id="select-value-profile" v-model="selectedProfile" @change="profileChanged">
-            <option value="personal">{{ tr('My personal settings') }}</option>
             <option v-for="profile in profileList" :key="profile.id" :value="profile.id">
               {{ tr(profile.label) }}
             </option>
+            <option value="personal">{{ tr('Advanced (personal yt-dlp settings)') }}</option>
           </select>
           <div class="download-profile-actions">
             <button type="button" class="download-profile-config" @click="configureProfiles">
@@ -55,6 +55,19 @@
             </button>
           </div>
           <p>{{ tr('The profile controls split chapters, naming, quality, format and default folder. You can still choose a folder for this download.') }}</p>
+          <div v-if="firstUseProfile" class="download-profile-first-use">
+            <p>{{ tr('First time using this profile. Choose where its downloads should go.') }}</p>
+            <div class="download-profile-first-use-actions">
+              <folderSettings
+                :path="firstUseProfile.target || dlPath"
+                :persist="false"
+                @selected="setProfileFolder"
+              />
+              <button type="button" class="download-profile-keep" @click="keepDefaultFolder">
+                {{ tr('Keep default folder') }}
+              </button>
+            </div>
+          </div>
         </div>
         <div class="download-controls-container">
           <uploadFile
@@ -110,6 +123,8 @@ export default {
         ? this.search_sites.map((site) => ({ ...site, label: site.name === 'sliderkz' ? t(APP_ID, 'Music (slider.kz)') : site.label }))
         : this.noOptions(),
       selectedProfile: "personal",
+      usedProfiles: {},
+      firstUseProfile: null,
       profileList: Object.values(this.settings?.settings?.profiles || {}).filter((profile) => !profile.hidden),
       torrentNotice: t(APP_ID, 'Search results are supplied by external providers and are not verified by MediaFetch. BitTorrent downloads may also upload data to others. Users are responsible for complying with applicable laws and licenses.'),
     };
@@ -127,7 +142,48 @@ export default {
     configureProfiles() {
       window.location.href = this.settings.settings.personal_url;
     },
+    storageKey(suffix) {
+      const uid = this.settings?.settings?.uid || 'anonymous';
+      return `mediafetch:${suffix}:${uid}`;
+    },
+    readStored(key, fallback) {
+      try {
+        const raw = window.localStorage.getItem(this.storageKey(key));
+        return raw === null ? fallback : JSON.parse(raw);
+      } catch (_) {
+        return fallback;
+      }
+    },
+    writeStored(key, value) {
+      try {
+        window.localStorage.setItem(this.storageKey(key), JSON.stringify(value));
+      } catch (_) { /* private mode or quota: keep the in-memory state */ }
+    },
+    isProfileUsed(id) {
+      return Boolean(this.usedProfiles[id]);
+    },
+    markProfileUsed(id) {
+      if (!id || id === 'personal' || this.usedProfiles[id]) {
+        return;
+      }
+      this.usedProfiles = { ...this.usedProfiles, [id]: true };
+      this.writeStored('used-profiles', this.usedProfiles);
+    },
+    restoreProfile() {
+      const valid = (id) => id === 'personal' || this.profileList.some((profile) => profile.id === id);
+      let preferred = this.readStored('last-profile', null);
+      if (!valid(preferred)) {
+        preferred = this.profileList.length ? this.profileList[this.profileList.length - 1].id : 'personal';
+      }
+      this.selectedProfile = preferred;
+      this.profileChanged();
+    },
+    rememberProfile() {
+      this.writeStored('last-profile', this.selectedProfile);
+    },
     profileChanged() {
+      this.rememberProfile();
+      this.firstUseProfile = null;
       if (this.selectedProfile === "personal") {
         this.dlPath = this.settings.settings.ncd_downloader_dir || "/Downloads";
         return;
@@ -136,6 +192,40 @@ export default {
       if (profile && profile.target) {
         this.dlPath = profile.target;
       }
+      if (profile && !this.isProfileUsed(profile.id)) {
+        this.firstUseProfile = profile;
+      }
+    },
+    setProfileFolder(path) {
+      const id = this.selectedProfile;
+      if (!id || id === 'personal') {
+        return;
+      }
+      helper.httpClient(helper.generateUrl('/apps/mediafetch/profiles/target'))
+        .setData({ id, target: path })
+        .setHandler((data) => {
+          if (!data || data.error) {
+            helper.error(t(APP_ID, data?.error || 'Could not save the profile folder.'));
+            return;
+          }
+          const profiles = data.profiles || {};
+          this.profileList = Object.values(profiles).filter((profile) => !profile.hidden);
+          this.settings.settings.profiles = profiles;
+          this.dlPath = path;
+          this.markProfileUsed(id);
+          this.firstUseProfile = null;
+          helper.info(t(APP_ID, 'Profile folder updated to {path}', { path }));
+        })
+        .setErrorHandler(() => {
+          helper.error(t(APP_ID, 'Could not save the profile folder.'));
+        })
+        .send();
+    },
+    keepDefaultFolder() {
+      if (this.firstUseProfile) {
+        this.markProfileUsed(this.firstUseProfile.id);
+      }
+      this.firstUseProfile = null;
     },
     checkIp() {
       this.ipLoading = true;
@@ -178,6 +268,10 @@ export default {
       this.inputType = type === "search" ? "search" : "download";
     },
     download(event) {
+      if (this.firstUseProfile) {
+        this.markProfileUsed(this.firstUseProfile.id);
+      }
+      this.firstUseProfile = null;
       this.$emit("download", event);
     },
     search(event, vm) {
@@ -196,6 +290,10 @@ export default {
     noOptions() {
       return [{ name: "nooptions", label: t(APP_ID, "No Options") }];
     },
+  },
+  mounted() {
+    this.usedProfiles = this.readStored('used-profiles', {});
+    this.restoreProfile();
   },
   name: "mainForm",
   props: {
@@ -245,6 +343,32 @@ export default {
     margin: 8px 0 0;
   }
   .download-profile-config {
+    padding: 6px 12px;
+    border: 1px solid var(--color-border, #ccc);
+    border-radius: var(--border-radius-element, 8px);
+    background: var(--color-main-background, #fff);
+    color: var(--color-main-text, #222);
+    cursor: pointer;
+  }
+  .download-profile-first-use {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-border, #ccc);
+    border-radius: var(--border-radius-element, 8px);
+    background: var(--color-background-dark, #ededed);
+
+    p {
+      margin: 0 0 8px;
+      color: var(--color-main-text, #222);
+    }
+  }
+  .download-profile-first-use-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .download-profile-keep {
     padding: 6px 12px;
     border: 1px solid var(--color-border, #ccc);
     border-radius: var(--border-radius-element, 8px);

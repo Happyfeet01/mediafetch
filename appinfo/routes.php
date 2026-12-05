@@ -29,6 +29,7 @@ return [
         ['name' => 'Settings#deleteCustomAria2', 'url' => '/personal/aria2/delete', 'verb' => 'POST'],
         ['name' => 'Settings#getProfiles', 'url' => '/profiles/get', 'verb' => 'POST'],
         ['name' => 'Settings#saveProfiles', 'url' => '/profiles/save', 'verb' => 'POST'],
+        ['name' => 'Settings#saveProfileTarget', 'url' => '/profiles/target', 'verb' => 'POST'],
         ['name' => 'Settings#getYtdl', 'url' => '/personal/ytdl/get', 'verb' => 'POST'],
         ['name' => 'Settings#saveYtdl', 'url' => '/personal/ytdl/save', 'verb' => 'POST'],
         ['name' => 'Settings#deleteYtdl', 'url' => '/personal/ytdl/delete', 'verb' => 'POST'],
