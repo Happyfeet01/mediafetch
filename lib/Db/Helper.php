@@ -100,11 +100,16 @@ class Helper
         $rows = $qb->executeQuery()->fetchAllAssociative();
         $recent = [];
         foreach ($rows as $row) {
+            $filename = (string) ($row['filename'] ?? '');
+            $status = (int) ($row['status'] ?? 0);
+            if ($filename === 'Preparing download…'
+                && in_array($status, [(int) ToolsHelper::STATUS['COMPLETE'], (int) ToolsHelper::STATUS['ERROR']], true)) {
+                continue;
+            }
             $extra = isset($row['data']) ? $this->getExtra($row['data']) : [];
             if (!is_array($extra) || empty($extra['link'])) {
                 continue;
             }
-            $filename = (string) ($row['filename'] ?? '');
             $recent[] = [
                 'gid' => (string) ($row['gid'] ?? ''),
                 'label' => $filename !== '' ? $filename : (string) $extra['link'],

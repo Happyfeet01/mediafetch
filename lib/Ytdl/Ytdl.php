@@ -71,6 +71,10 @@ class Ytdl
     private $completedFileHandler = null;
     private $afterMoveLog = null;
     private $afterMoveOffset = 0;
+    private $chapterMetadataLog = null;
+    private bool $updateChapterMetadata = false;
+    private array $chapterDestinations = [];
+    private string $outputLineBuffer = '';
     public $helper;
 
     public function __construct(array $options)
@@ -118,6 +122,11 @@ class Ytdl
     public function setKeepOriginal(bool $keep): void
     {
         $this->keepOriginal = $keep;
+    }
+
+    public function setChapterMetadata(bool $enabled): void
+    {
+        $this->updateChapterMetadata = $enabled;
     }
 
     public function shouldKeepOriginal(): bool
@@ -269,6 +278,9 @@ class Ytdl
         @mkdir($cacheDir, 0700, true);
         $this->setEnv('XDG_CACHE_HOME', $cacheDir);
         $this->setOption("--output", $this->downloadDir . "/" . $this->outTpl);
+        $this->chapterDestinations = [];
+        $this->outputLineBuffer = '';
+        $this->configureChapterMetadataLog();
         $this->configureChapterOutput();
         $this->configureAfterMoveTracking();
         $this->setUrl($url);
@@ -284,6 +296,7 @@ class Ytdl
 
         $process = new Process($this->options, null, $this->env);
         $process->setTimeout($this->timeout);
+        $finished = false;
 
         try {
             $process->start();
@@ -306,6 +319,7 @@ class Ytdl
             });
 
             $this->drainCompletedFiles();
+            $finished = true;
         } catch (ProcessSignaledException $e) {
             $this->drainCompletedFiles();
             $this->helper->updateAllStatus(Helper::STATUS['ERROR'], true);
@@ -314,6 +328,16 @@ class Ytdl
             $this->helper->updateAllStatus(Helper::STATUS['ERROR'], true);
             return ['error' => 'Download timed out after ' . $this->timeout . ' seconds.'];
         } finally {
+            $this->flushOutputLines();
+            if ($finished) {
+                try {
+                    $this->applyChapterMetadata();
+                } catch (\Throwable $e) {
+                    if ($this->helper) {
+                        $this->helper->log('Chapter metadata failed: ' . $e->getMessage());
+                    }
+                }
+            }
             $this->cleanupAfterMoveTracking();
         }
 
@@ -357,6 +381,18 @@ class Ytdl
         if ($this->helper) {
             $this->helper->updateAllStatus(Helper::STATUS['ERROR'], true);
         }
+    }
+
+    private function configureChapterMetadataLog(): void
+    {
+        if (!$this->updateChapterMetadata || !$this->downloadDir) {
+            return;
+        }
+        $this->chapterMetadataLog = $this->downloadDir . '/.mediafetch-chapter-metadata';
+        @unlink($this->chapterMetadataLog);
+        $this->addOption('--print-to-file');
+        $this->addOption('after_move:%(chapters)j');
+        $this->addOption($this->chapterMetadataLog);
     }
 
     private function configureChapterOutput(): void
@@ -436,8 +472,12 @@ class Ytdl
         if ($this->afterMoveLog) {
             @unlink($this->afterMoveLog);
         }
+        if ($this->chapterMetadataLog) {
+            @unlink($this->chapterMetadataLog);
+        }
         $this->afterMoveLog = null;
         $this->afterMoveOffset = 0;
+        $this->chapterMetadataLog = null;
     }
 
     private function onError($buffer, array $extra)
@@ -448,7 +488,98 @@ class Ytdl
 
     public function onOutput($buffer, $extra)
     {
+        $this->collectChapterDestinations((string) $buffer);
         $this->helper->run($buffer, $extra);
+    }
+
+    private function collectChapterDestinations(string $buffer): void
+    {
+        if (!$this->updateChapterMetadata) {
+            return;
+        }
+        $this->outputLineBuffer .= $buffer;
+        $lines = preg_split('/\r\n|\r|\n/', $this->outputLineBuffer);
+        if ($lines === false) {
+            return;
+        }
+        $this->outputLineBuffer = (string) array_pop($lines);
+        foreach ($lines as $line) {
+            $parsed = ChapterMetadata::parseDestinationLine($line);
+            if ($parsed !== null) {
+                $this->chapterDestinations[] = ['path' => $parsed['path'], 'number' => $parsed['number']];
+            }
+        }
+    }
+
+    private function flushOutputLines(): void
+    {
+        if ($this->outputLineBuffer !== '') {
+            $parsed = ChapterMetadata::parseDestinationLine($this->outputLineBuffer);
+            if ($parsed !== null) {
+                $this->chapterDestinations[] = ['path' => $parsed['path'], 'number' => $parsed['number']];
+            }
+        }
+        $this->outputLineBuffer = '';
+    }
+
+    private function applyChapterMetadata(): void
+    {
+        if (!$this->downloadDir) {
+            $this->chapterDestinations = [];
+            return;
+        }
+
+        $chapterLists = [];
+        if ($this->chapterMetadataLog && is_file($this->chapterMetadataLog)) {
+            $lines = @file($this->chapterMetadataLog, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+            if (is_array($lines)) {
+                foreach ($lines as $line) {
+                    $decoded = json_decode($line, true);
+                    if (is_array($decoded) && $decoded !== []) {
+                        $chapterLists[] = ChapterMetadata::chaptersFromProbe(['chapters' => $decoded]);
+                    }
+                }
+            }
+        }
+
+        $groups = [];
+        foreach ($this->chapterDestinations as $destination) {
+            $path = (string) ($destination['path'] ?? '');
+            if ($path === '') {
+                continue;
+            }
+            $number = (int) ($destination['number'] ?? 0);
+            $currentIndex = count($groups) - 1;
+            if ($currentIndex < 0 || ($number === 1 && $groups[$currentIndex] !== [])) {
+                $groups[] = [];
+                $currentIndex++;
+            }
+            $groups[$currentIndex][] = ['path' => $path, 'number' => $number];
+        }
+
+        $root = realpath($this->downloadDir);
+        if ($root === false) {
+            $this->chapterDestinations = [];
+            return;
+        }
+        $prefix = rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        foreach ($groups as $groupIndex => $group) {
+            $chapters = $chapterLists[$groupIndex] ?? [];
+            foreach ($group as $destination) {
+                $real = realpath($destination['path']);
+                if ($real === false || !is_file($real) || !str_starts_with($real, $prefix)) {
+                    continue;
+                }
+                try {
+                    ChapterMetadata::applyToFile($real, (int) $destination['number'], $chapters);
+                } catch (\Throwable $e) {
+                    if ($this->helper) {
+                        $this->helper->log('Chapter metadata failed for ' . $real . ': ' . $e->getMessage());
+                    }
+                }
+            }
+        }
+        $this->chapterDestinations = [];
     }
 
     public function getDownloadUrl($url)

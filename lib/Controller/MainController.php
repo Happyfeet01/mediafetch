@@ -117,7 +117,7 @@ class MainController extends Controller
         }
 
         $params['errors'] = $errors;
-        $params['recent'] = $this->dbconn->getRecentByUid($this->uid, 8);
+        $params['recent'] = $this->dbconn->getRecentByUid($this->uid, 20);
         $params['settings'] = json_encode([
             'is_admin' => $this->isAdmin,
             'admin_url' => $this->urlGenerator->linkToRoute('settings.AdminSettings.index', ['section' => 'mediafetch']),
@@ -128,7 +128,7 @@ class MainController extends Controller
             'disallow_aria2_settings' => Helper::getAdminSettings('disallow_aria2_settings'),
             'uid' => $this->uid,
             'profiles' => DownloadProfiles::all($this->uid),
-            'recent' => $this->dbconn->getRecentByUid($this->uid, 8),
+            'recent' => $this->dbconn->getRecentByUid($this->uid, 20),
         ]);
 
         return $params;

@@ -46,12 +46,16 @@ export default {
         ])
         .setMultiSelect(false)
         .startAt(this.path || "/")
-        .setButtonFactory((_selection, path) => [
+        .setButtonFactory((selection) => [
           {
             label: t(APP_ID, "Use this file"),
             variant: "primary",
-            callback: () => {
-              this.$emit("selected", path);
+            callback: (nodes) => {
+              const node = Array.isArray(nodes) ? nodes[0] : (Array.isArray(selection) ? selection[0] : null);
+              const selectedPath = node && node.path ? node.path : "";
+              if (selectedPath) {
+                this.$emit("selected", selectedPath);
+              }
             },
           },
         ])

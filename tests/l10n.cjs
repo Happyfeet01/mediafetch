@@ -45,6 +45,7 @@ const files = [
   'src/personalSettings.vue',
   'src/components/ytdlOptionsWizard.vue',
   'src/components/downloadProfiles.vue',
+  'src/components/fileSettings.vue',
   'src/components/mainForm.vue',
   'src/components/searchInput.vue',
   'src/components/systemInfo.vue',

@@ -1,7 +1,7 @@
 <template>
   <form class="main-form" id="nc-vue-unified-form" :action="path">
     <input type="hidden" id="target" :value="dlPath" />
-    <input type="hidden" id="source" :value="sourcePath" />
+    <input v-if="downloadType === 'ytdl'" type="hidden" id="source" :value="sourcePath" />
     <div class="downloader-ip">
       <button type="button" :disabled="ipLoading" @click="checkIp">
         {{ ipLoading ? tr('Checking IP…') : tr('Check downloader IP') }}

@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 require __DIR__ . '/../lib/Ytdl/DownloadPresets.php';
+require __DIR__ . '/../lib/Ytdl/ChapterMetadata.php';
 require __DIR__ . '/../lib/Ytdl/Ytdl.php';
 
+use OCA\NCDownloader\Ytdl\ChapterMetadata;
 use OCA\NCDownloader\Ytdl\DownloadPresets;
 use OCA\NCDownloader\Ytdl\Ytdl;
 
@@ -53,7 +55,6 @@ function configureChapterOutput(Ytdl $yt, string $defaultOutput): array
 {
     $yt->setOption('--output', $defaultOutput);
     $method = new ReflectionMethod(Ytdl::class, 'configureChapterOutput');
-    $method->setAccessible(true);
     $method->invoke($yt);
     return argsOf($yt);
 }
@@ -97,5 +98,88 @@ $yt->applyDownloadPreset(DownloadPresets::PLAYLIST);
 $args = configureChapterOutput($yt, $defaultOutput);
 verify(count(chapterValues($args)) === 1,
     'Music preset must keep chapter output for the exposed split-chapters option');
+
+// Chapter metadata is parsed from yt-dlp's split log lines.
+$parsed = ChapterMetadata::parseDestinationLine('[SplitChapters] Chapter 003; Destination: /workspace/Album/003 - Third.mp3');
+verify($parsed !== null && $parsed['number'] === 3 && $parsed['path'] === '/workspace/Album/003 - Third.mp3',
+    'Prefixed chapter destination line was not parsed');
+$bare = ChapterMetadata::parseDestinationLine('Chapter 001; Destination: /workspace/Album/001 - First.mp3');
+verify($bare !== null && $bare['number'] === 1 && $bare['path'] === '/workspace/Album/001 - First.mp3',
+    'Bare chapter destination line was not parsed');
+verify(ChapterMetadata::parseDestinationLine('[SplitChapters] Chapter 003; Destination: ') === null,
+    'Empty chapter destination must be rejected');
+verify(ChapterMetadata::parseDestinationLine('[download] 50% of 1MiB') === null,
+    'Non-chapter output must not be parsed as a chapter destination');
+
+$tags = ChapterMetadata::tags("  Third\nChapter  ", 3);
+verify($tags['title'] === 'Third Chapter', 'Chapter title must be normalized');
+verify($tags['track'] === '3', 'Chapter number must become the track number');
+$emptyTags = ChapterMetadata::tags('', 4);
+verify($emptyTags['title'] === 'Chapter 4', 'Empty chapter title must fall back to chapter number');
+verify($emptyTags['track'] === '4', 'Track number must be preserved');
+
+$args = ChapterMetadata::buildArgs('/usr/bin/ffmpeg', '/tmp/in.mp3', '/tmp/out.mp3', 'Third', 3);
+verify(in_array('-metadata', $args, true), 'Metadata arguments must be present');
+verify(in_array('title=Third', $args, true), 'Chapter title metadata argument is missing');
+verify(in_array('track=3', $args, true), 'Chapter track metadata argument is missing');
+verify(in_array('-map_metadata', $args, true) && in_array('-map_chapters', $args, true),
+    'Retagging must preserve existing metadata and chapters');
+verify(end($args) === '/tmp/out.mp3', 'Retag output must be the last argument');
+
+$probe = ChapterMetadata::chaptersFromProbe([
+    'chapters' => [
+        ['tags' => ['title' => 'First']],
+        ['tags' => ['title' => '  Second  ']],
+        ['title' => 'Third'],
+    ],
+]);
+verify(array_column($probe, 'title') === ['First', 'Second', 'Third'],
+    'Chapter titles were not extracted from ffprobe output');
+verify(ChapterMetadata::fallbackTitle('/tmp/Album/007 - Song Name.mp3', 7) === 'Song Name',
+    'Fallback chapter title must drop the numeric prefix');
+
+// Chapter title selection uses the parent/source chapter list by number.
+verify(ChapterMetadata::titleFor($probe, 2, '/tmp/Album/007 - Song Name.mp3') === 'Second',
+    'titleFor must select the chapter title at number - 1');
+verify(ChapterMetadata::titleFor([['title' => 'First'], ['title' => '   ']], 2, '/tmp/Album/007 - Song Name.mp3') === 'Song Name',
+    'titleFor must fall back when the chapter title is empty');
+verify(ChapterMetadata::titleFor($probe, 4, '/tmp/Album/007 - Song Name.mp3') === 'Song Name',
+    'titleFor must fall back when the chapter number is missing');
+verify(ChapterMetadata::titleFor([], 1, '/tmp/Album/Chapter.mp3') === 'Chapter',
+    'titleFor must fall back from the filename when no chapters exist');
+
+// Chapter metadata uses the parent/source chapter list written by yt-dlp.
+$yt = makeYtdl(['split-chapters' => '']);
+$yt->setChapterMetadata(true);
+$method = new ReflectionMethod(Ytdl::class, 'configureChapterMetadataLog');
+$method->invoke($yt);
+$args = argsOf($yt);
+$i = array_search('--print-to-file', $args, true);
+verify($i !== false && ($args[$i + 1] ?? '') === 'after_move:%(chapters)j'
+    && str_ends_with((string) ($args[$i + 2] ?? ''), '.mediafetch-chapter-metadata'),
+    'Chapter metadata log must request the parent chapter list');
+
+$disabled = makeYtdl(['split-chapters' => '']);
+$disabled->setChapterMetadata(false);
+$method->invoke($disabled);
+verify(!in_array('--print-to-file', argsOf($disabled), true),
+    'Disabled chapter metadata must not request a chapter metadata log');
+
+// Ytdl collects chapter destinations across chunked stdout buffers.
+$yt = makeYtdl(['split-chapters' => '']);
+$yt->setChapterMetadata(true);
+$yt->helper = new class {
+    public function run($buffer, $extra): void
+    {
+    }
+};
+$yt->onOutput("[SplitChapters] Chapter 001; Destination: /workspace/A - 001.mp3\r\n[SplitChapters] Chapter 002; Dest", []);
+$yt->onOutput("ination: /workspace/A - 002.mp3\n", []);
+$prop = new ReflectionProperty(Ytdl::class, 'chapterDestinations');
+$destinations = $prop->getValue($yt);
+verify($destinations === [
+    ['path' => '/workspace/A - 001.mp3', 'number' => 1],
+    ['path' => '/workspace/A - 002.mp3', 'number' => 2],
+], 'Chapter destinations must be collected in order from chunked yt-dlp output');
 
 echo "yt-dlp chapter splitting output regressions passed.\n";

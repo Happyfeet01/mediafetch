@@ -317,6 +317,7 @@ class YtdlController extends Controller
             $yt->applyDownloadSettings($applied['settings']);
             $yt->setChapterOutput($applied['chapter_template'], $applied['subfolder']);
             $yt->setKeepOriginal($applied['keep_original']);
+            $yt->setChapterMetadata((bool) ($applied['profile']['embed_metadata'] ?? true) && $applied['split_chapters']);
             $yt->audioOnly = $applied['media'] === 'audio';
             $yt->audioFormat = $applied['profile']['audio_format'];
             $yt->videoFormat = null;
@@ -327,6 +328,7 @@ class YtdlController extends Controller
                 && $applied['subfolder'] !== '';
         } else {
             $yt->downloadProfile = null;
+            $yt->setChapterMetadata(false);
             $targetPath = $explicitTarget ?? Helper::getDownloadDir();
 
             if ($preset !== DownloadPresets::PERSONAL) {
@@ -695,6 +697,7 @@ class YtdlController extends Controller
                 $this->ytdl->applyDownloadSettings($applied['settings']);
                 $this->ytdl->setChapterOutput($applied['chapter_template'], $applied['subfolder']);
                 $this->ytdl->setKeepOriginal($applied['keep_original']);
+                $this->ytdl->setChapterMetadata((bool) ($applied['profile']['embed_metadata'] ?? true) && $applied['split_chapters']);
                 $this->ytdl->audioOnly = $applied['media'] === 'audio';
                 $this->ytdl->audioFormat = $applied['profile']['audio_format'];
                 $this->ytdl->videoFormat = null;
@@ -715,6 +718,7 @@ class YtdlController extends Controller
 
         $preset = (string) ($data['preset'] ?? DownloadPresets::PERSONAL);
         $this->ytdl->downloadProfile = null;
+        $this->ytdl->setChapterMetadata(false);
         if (DownloadPresets::isValid($preset) && $preset !== DownloadPresets::PERSONAL) {
             $this->ytdl->applyDownloadPreset($preset);
         } elseif (isset($data['ext'])) {

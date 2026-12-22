@@ -4,6 +4,15 @@ All notable changes to MediaFetch will be documented in this file.
 
 ## [Unreleased]
 
+## [2.1.2]
+
+### Fixed
+
+- Split chapter files now receive their own chapter title and chapter track number from the parent/source chapter list instead of inheriting the parent file's title metadata in all download profiles and existing-file processing; real yt-dlp `[SplitChapters]` destination lines are parsed.
+- Choosing an existing file now emits the selected file's path instead of the current folder, and the hidden source field is only rendered in yt-dlp mode.
+- Existing-file video profiles can split chapters like audio profiles, yt-dlp output-template alternatives and filters (artist fallbacks, year extraction, truncation, zero-padded numbers) render correctly, and uppercase MKV/ffprobe tags resolve case-insensitively.
+- The Recent Downloads counter now applies the same filtering as the Recent tab and shows the same number of entries.
+
 ## [2.1.1]
 
 ### Added

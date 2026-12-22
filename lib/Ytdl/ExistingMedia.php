@@ -29,7 +29,7 @@ final class ExistingMedia
     }
 
     /**
-     * @return list<array{kind:'audio'|'video',relative:string,start:?float,duration:?float}>
+     * @return list<array{kind:'audio'|'video',relative:string,start:?float,duration:?float,title:?string,track:?int}>
      */
     public static function planOutputs(string $localPath, array $probe, array $profile): array
     {
@@ -45,7 +45,23 @@ final class ExistingMedia
 
         $jobs = [];
 
-        if ($media === 'video' || $media === 'both') {
+        if ($media === 'video') {
+            if ($split) {
+                $jobs = array_merge(
+                    $jobs,
+                    self::chapterJobs($localPath, $probe, $profile, $chapters, 'video', $videoExt)
+                );
+            } else {
+                $fields = self::baseFields($localPath, $probe, $videoExt);
+                $name = self::render(
+                    (string) ($profile['output_template'] ?? ''),
+                    $fields,
+                    $videoExt,
+                    pathinfo($localPath, PATHINFO_FILENAME)
+                );
+                $jobs[] = ['kind' => 'video', 'relative' => $name, 'start' => null, 'duration' => null, 'title' => null, 'track' => null];
+            }
+        } elseif ($media === 'both') {
             $fields = self::baseFields($localPath, $probe, $videoExt);
             $name = self::render(
                 (string) ($profile['output_template'] ?? ''),
@@ -53,52 +69,77 @@ final class ExistingMedia
                 $videoExt,
                 pathinfo($localPath, PATHINFO_FILENAME)
             );
-            $jobs[] = ['kind' => 'video', 'relative' => $name, 'start' => null, 'duration' => null];
+            $jobs[] = ['kind' => 'video', 'relative' => $name, 'start' => null, 'duration' => null, 'title' => null, 'track' => null];
         }
 
         if ($media === 'audio' || $media === 'both') {
-            $fields = self::baseFields($localPath, $probe, $audioFormat);
             if ($split) {
-                foreach ($chapters as $index => $chapter) {
-                    $start = (float) ($chapter['start_time'] ?? 0);
-                    $end = (float) ($chapter['end_time'] ?? 0);
-                    if ($end <= $start && isset($chapters[$index + 1])) {
-                        $end = (float) ($chapters[$index + 1]['start_time'] ?? $start);
-                    }
-                    $duration = max(0.1, $end - $start);
-                    $chapterFields = $fields;
-                    $chapterFields['section_number'] = $index + 1;
-                    $chapterFields['section_title'] = (string) ($chapter['tags']['title'] ?? 'Chapter ' . ($index + 1));
-                    $chapterFields['section_start'] = number_format($start, 3, '.', '');
-                    $chapterFields['section_end'] = number_format($end, 3, '.', '');
-                    $name = self::render(
-                        (string) ($profile['chapter_template'] ?? ''),
-                        $chapterFields,
-                        $audioFormat,
-                        'Chapter ' . ($index + 1)
-                    );
-                    $subfolder = trim((string) ($profile['subfolder'] ?? ''));
-                    if ($subfolder !== '') {
-                        $subfolder = self::render($subfolder, $chapterFields, '', '');
-                        $subfolder = trim(preg_replace('#[/\\\\]+#', '-', $subfolder), " .\t\n\r\0\x0B");
-                    }
-                    $relative = $subfolder !== '' ? $subfolder . '/' . $name : $name;
-                    $jobs[] = [
-                        'kind' => 'audio',
-                        'relative' => $relative,
-                        'start' => $start,
-                        'duration' => $duration,
-                    ];
-                }
+                $jobs = array_merge(
+                    $jobs,
+                    self::chapterJobs($localPath, $probe, $profile, $chapters, 'audio', $audioFormat)
+                );
             } else {
+                $fields = self::baseFields($localPath, $probe, $audioFormat);
                 $name = self::render(
                     (string) ($profile['output_template'] ?? ''),
                     $fields,
                     $audioFormat,
                     pathinfo($localPath, PATHINFO_FILENAME)
                 );
-                $jobs[] = ['kind' => 'audio', 'relative' => $name, 'start' => null, 'duration' => null];
+                $jobs[] = ['kind' => 'audio', 'relative' => $name, 'start' => null, 'duration' => null, 'title' => null, 'track' => null];
             }
+        }
+
+        return $jobs;
+    }
+
+    /**
+     * @return list<array{kind:'audio'|'video',relative:string,start:?float,duration:?float,title:?string,track:?int}>
+     */
+    private static function chapterJobs(
+        string $localPath,
+        array $probe,
+        array $profile,
+        array $chapters,
+        string $kind,
+        string $format
+    ): array {
+        $fields = self::baseFields($localPath, $probe, $format);
+        $subfolderTemplate = trim((string) ($profile['subfolder'] ?? ''));
+        $jobs = [];
+
+        foreach ($chapters as $index => $chapter) {
+            $start = (float) ($chapter['start_time'] ?? 0);
+            $end = (float) ($chapter['end_time'] ?? 0);
+            if ($end <= $start && isset($chapters[$index + 1])) {
+                $end = (float) ($chapters[$index + 1]['start_time'] ?? $start);
+            }
+            $duration = max(0.1, $end - $start);
+            $chapterFields = $fields;
+            $chapterFields['section_number'] = $index + 1;
+            $chapterFields['section_title'] = (string) ($chapter['tags']['title'] ?? 'Chapter ' . ($index + 1));
+            $chapterFields['section_start'] = number_format($start, 3, '.', '');
+            $chapterFields['section_end'] = number_format($end, 3, '.', '');
+            $name = self::render(
+                (string) ($profile['chapter_template'] ?? ''),
+                $chapterFields,
+                $format,
+                'Chapter ' . ($index + 1)
+            );
+            $subfolder = $subfolderTemplate;
+            if ($subfolder !== '') {
+                $subfolder = self::render($subfolder, $chapterFields, '', '');
+                $subfolder = trim(preg_replace('#[/\\\\]+#', '-', $subfolder), " .\t\n\r\0\x0B");
+            }
+            $relative = $subfolder !== '' ? $subfolder . '/' . $name : $name;
+            $jobs[] = [
+                'kind' => $kind,
+                'relative' => $relative,
+                'start' => $start,
+                'duration' => $duration,
+                'title' => $chapterFields['section_title'],
+                'track' => $index + 1,
+            ];
         }
 
         return $jobs;
@@ -118,6 +159,7 @@ final class ExistingMedia
         $probe = $this->probe($localPath);
         $jobs = self::planOutputs($localPath, $probe, $profile);
         $audioFormat = self::resolveAudioFormat($profile['audio_format'] ?? null);
+        $embedMetadata = (bool) ($profile['embed_metadata'] ?? true);
 
         $workspace = $this->importer->createWorkspace($uid);
 
@@ -157,6 +199,13 @@ final class ExistingMedia
                     $args[] = '0';
                     $args[] = '-c';
                     $args[] = 'copy';
+                }
+                if ($embedMetadata && isset($job['track']) && $job['track'] !== null) {
+                    $tags = ChapterMetadata::tags((string) ($job['title'] ?? ''), (int) $job['track']);
+                    $args[] = '-metadata';
+                    $args[] = 'title=' . $tags['title'];
+                    $args[] = '-metadata';
+                    $args[] = 'track=' . $tags['track'];
                 }
                 $args[] = $destination;
 
@@ -246,6 +295,7 @@ final class ExistingMedia
     private static function baseFields(string $path, array $probe, string $ext): array
     {
         $tags = is_array($probe['format']['tags'] ?? null) ? $probe['format']['tags'] : [];
+        $tags = array_change_key_case($tags, CASE_LOWER);
         $title = (string) ($tags['title'] ?? pathinfo($path, PATHINFO_FILENAME));
         $date = (string) ($tags['date'] ?? $tags['creation_time'] ?? '');
         $year = preg_match('/\d{4}/', $date, $m) ? $m[0] : '';
@@ -278,24 +328,18 @@ final class ExistingMedia
     private static function render(string $template, array $fields, string $ext, string $fallback): string
     {
         $value = preg_replace_callback(
-            '/%\(([a-zA-Z0-9_]+)\)(?:\.(\d+))?s/',
+            '/%\(([^)]+)\)(?:\.?(\d+))?([sd])/',
             static function (array $match) use ($fields): string {
-                $field = $fields[$match[1]] ?? '';
-                $limit = isset($match[2]) ? (int) $match[2] : 0;
-                return $limit > 0 ? substr((string) $field, 0, $limit) : (string) $field;
+                $resolved = self::resolveTemplateSpec($match[1], $fields);
+                $width = isset($match[2]) && $match[2] !== '' ? (int) $match[2] : 0;
+                if (($match[3] ?? 's') === 'd') {
+                    return $width > 0 ? str_pad($resolved, $width, '0', STR_PAD_LEFT) : $resolved;
+                }
+                return $width > 0 ? substr($resolved, 0, $width) : $resolved;
             },
             $template
         ) ?? $template;
-        $value = preg_replace_callback(
-            '/%\(([a-zA-Z0-9_]+)\)0?(\d*)d/',
-            static function (array $match) use ($fields): string {
-                $field = (string) ($fields[$match[1]] ?? '');
-                $width = (int) ($match[2] ?? 0);
-                return $width > 0 ? str_pad($field, $width, '0', STR_PAD_LEFT) : $field;
-            },
-            $value
-        ) ?? $value;
-        $value = preg_replace('/%\([^)]+\)[sd]/', '', $value) ?? '';
+        $value = preg_replace('/%\([^)]+\)[a-zA-Z]/', '', $value) ?? '';
         $value = trim(str_replace(["/", "\\", "\0", '..'], '-', $value), " .\t\n\r");
         if ($value === '') {
             $value = $fallback !== '' ? $fallback : 'media';
@@ -304,5 +348,62 @@ final class ExistingMedia
             $value .= '.' . $ext;
         }
         return mb_substr($value, 0, 240);
+    }
+
+    private static function resolveTemplateSpec(string $spec, array $fields): string
+    {
+        $default = '';
+        $bar = strpos($spec, '|');
+        if ($bar !== false) {
+            $default = substr($spec, $bar + 1);
+            $spec = substr($spec, 0, $bar);
+        }
+
+        foreach (explode(',', $spec) as $alternative) {
+            $alternative = trim($alternative);
+            if ($alternative === '') {
+                continue;
+            }
+            $filter = null;
+            $gt = strpos($alternative, '>');
+            if ($gt !== false) {
+                $filter = substr($alternative, $gt + 1);
+                $alternative = substr($alternative, 0, $gt);
+            }
+            $value = (string) ($fields[trim($alternative)] ?? '');
+            if ($value === '') {
+                continue;
+            }
+            if ($filter !== null && $filter !== '') {
+                $value = self::applyTemplateFilter($value, $filter);
+            }
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        return $default;
+    }
+
+    private static function applyTemplateFilter(string $value, string $filter): string
+    {
+        $filter = trim($filter);
+        if ($filter === '' || !str_contains($filter, '%')) {
+            return $value;
+        }
+        if ($filter === '%Y') {
+            return preg_match('/\d{4}/', $value, $match) ? $match[0] : '';
+        }
+        $timestamp = strtotime($value);
+        if ($timestamp === false) {
+            return '';
+        }
+        $format = strtr($filter, [
+            '%Y' => 'Y', '%y' => 'y', '%m' => 'm', '%d' => 'd',
+            '%H' => 'H', '%M' => 'i', '%S' => 's', '%j' => 'z',
+            '%B' => 'F', '%b' => 'M', '%A' => 'l', '%a' => 'D',
+            '%p' => 'A', '%I' => 'h', '%%' => '%',
+        ]);
+        return date($format, $timestamp);
     }
 }
