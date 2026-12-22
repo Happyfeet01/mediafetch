@@ -36,6 +36,9 @@ jobs:
       - name: Install PHP dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      - name: Audit resolved PHP dependencies
+        run: composer audit --locked --no-interaction
+
       - name: PHP syntax check
         run: find appinfo lib templates -type f -name '*.php' -print0 | xargs -0 -n1 php -l
 
@@ -85,6 +88,9 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
+
+      - name: Audit resolved frontend dependencies
+        run: npm audit --audit-level=high
 
       - name: Test torrent search actions
         run: node tests/torrent-search-actions.cjs
