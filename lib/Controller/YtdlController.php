@@ -200,7 +200,8 @@ class YtdlController extends Controller
             $safeFilename = htmlspecialchars((string) ($value['filename'] ?? 'unknown'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $filename = sprintf('<a class="download-file-folder" href="%s">%s</a>', htmlspecialchars($folderLink, ENT_QUOTES, 'UTF-8'), $safeFilename);
             $linkSafe = htmlspecialchars($link, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            $urlLink = $link !== ''
+            $linkScheme = strtolower((string) parse_url($link, PHP_URL_SCHEME));
+            $urlLink = $link !== '' && in_array($linkScheme, ['http', 'https'], true)
                 ? sprintf('<a class="recent-url" href="%s" target="_blank" rel="noopener noreferrer">%s</a>', $linkSafe, $this->l10n->t('Open URL'))
                 : '';
             $options = [];

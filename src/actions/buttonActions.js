@@ -19,7 +19,16 @@ const buttonHandler = (event, type) => {
     const recentRow = element.closest('.table-row')
     if (element.id === 'external-action-button') {
         const link = recentRow && recentRow.dataset.link
-        if (link) window.open(link, '_blank', 'noopener,noreferrer')
+        if (link) {
+            try {
+                const url = new URL(link)
+                if (url.protocol === 'http:' || url.protocol === 'https:') {
+                    window.open(link, '_blank', 'noopener,noreferrer')
+                }
+            } catch (_) {
+                return
+            }
+        }
         return
     }
     if (element.id === 'play-action-button') {

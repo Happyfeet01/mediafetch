@@ -156,14 +156,15 @@ final class ExistingMedia
     ): array {
         $applied = DownloadProfiles::apply([], $profile, $overrides);
         $profile = $applied['profile'];
-        $probe = $this->probe($localPath);
-        $jobs = self::planOutputs($localPath, $probe, $profile);
         $audioFormat = self::resolveAudioFormat($profile['audio_format'] ?? null);
         $embedMetadata = (bool) ($profile['embed_metadata'] ?? true);
-
-        $workspace = $this->importer->createWorkspace($uid);
+        $workspace = null;
+        $imported = [];
 
         try {
+            $probe = $this->probe($localPath);
+            $jobs = self::planOutputs($localPath, $probe, $profile);
+            $workspace = $this->importer->createWorkspace($uid);
             $ffmpeg = Helper::findBinaryPath('ffmpeg') ?: '/usr/bin/ffmpeg';
             foreach ($jobs as $job) {
                 $relative = $job['relative'];
@@ -229,7 +230,9 @@ final class ExistingMedia
             $imported = $this->importer->importWorkspace($uid, $workspace, $targetPath);
             $this->importer->cleanupWorkspace($workspace);
         } catch (\Throwable $e) {
-            $this->importer->cleanupWorkspace($workspace);
+            if ($workspace !== null) {
+                $this->importer->cleanupWorkspace($workspace);
+            }
             $this->logger->error('Existing media processing failed: ' . $e->getMessage(), ['app' => 'mediafetch']);
             return ['error' => 'Could not process the existing file: ' . $e->getMessage()];
         }
