@@ -1,6 +1,7 @@
 name: MediaFetch CI
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - master
@@ -46,6 +47,24 @@ jobs:
 
       - name: Test yt-dlp download profiles and optional arguments
         run: php tests/yt-dlp-presets.php
+
+      - name: Test yt-dlp chapter splitting
+        run: php tests/chapter-splitting.php
+
+      - name: Test YouTube radio URL normalization
+        run: php tests/url-normalizer.php
+
+      - name: Test yt-dlp download profiles
+        run: php tests/download-profiles.php
+
+      - name: Test workspace layout and cleanup
+        run: php tests/workspace-layout.php
+
+      - name: Test existing media output planning
+        run: php tests/existing-media.php
+
+      - name: Fuzz profile templates and metadata
+        run: php tests/fuzz-profiles.php
 
       - name: Test Academic Torrents and Internet Archive providers
         run: php tests/search-providers.php

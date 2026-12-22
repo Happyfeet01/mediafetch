@@ -10,6 +10,11 @@ It continues the NCDownloader / Net loader codebase with support for current Nex
 - BitTorrent and magnet downloads through aria2
 - Media downloads through yt-dlp
 - yt-dlp playlist handling with per-item import into Nextcloud after post-processing
+- Optional yt-dlp chapter splitting, including one audio file per chapter
+- Editable download profiles for music, movies, education, language and entertainment, with per-profile folders, quality, formats, naming and splitting
+- Duplicate, reorder, rename, hide/delete and restore-default profile actions
+- Process an existing Nextcloud media file with ffmpeg when it contains chapter metadata
+- Server and in-page completion notifications, plus a Recent downloads sidebar for reusing links
 - Live download status for active yt-dlp and aria2 jobs
 - Complete and failed download history
 - Cancel actions for active yt-dlp and aria2 downloads
@@ -189,23 +194,37 @@ An empty section is valid. Users only need to add entries when they intentionall
 
 A graphical assistant offers common video/audio format choices, MP3 conversion, available metadata and thumbnail embedding, subtitles, playlists, speed limits and filename templates. The original advanced options editor is now tucked into an expandable section on the personal settings page, and options already represented by the graphical assistant are not duplicated there. Saving advanced-only parameters preserves the graphical settings. The graphical assistant saves the same personal configuration as the advanced editor; it is not a separate downloader, and these are not per-job profiles.
 
-The settings page uses responsive fields on mobile devices. The main download form now offers per-download presets instead of an extension override; choose **My personal settings** to use your saved configuration without changing it.
+The settings page uses responsive fields on mobile devices. The main download form defaults to the most recently used profile (falling back to the newest profile) and offers a one-time folder choice the first time a profile is used. Choose **Advanced (personal yt-dlp settings)** to use the saved personal yt-dlp configuration instead of a profile.
 
-### Per-download presets
+### Download profiles
 
-The yt-dlp download form now uses a **Download preset** dropdown instead of the old format override. It offers:
+The download form uses a **Download profile** selector. Built-in profiles are **Music**, **Movie**, **Education**, **Language** and **Entertainment**. The **Language** profile has a selectable media type like the other profiles, so one profile covers language video and language audio. Each profile supplies a target folder, media type, quality, format, whole-file and chapter naming, chapter splitting, per-video subfolder, playlist handling, metadata, subtitles and unsplit-original choice. Video profiles can use **Video + audio**: MediaFetch keeps the merged video and also creates a separate audio file. Choose **Same folder** or **Separate folders**; separate mode uses configurable audio/video subfolder names (default `Audio` and `Video`). With chapter splitting enabled, the audio is split into chapter files and the full audio is removed while the video remains a full file. Profiles are editable per user in Personal Settings → Download profiles. The target-folder picker in the download form overrides the profile folder for one download.
 
-- **My personal settings** (unchanged yt-dlp options from the personal settings page)
-- **YouTube video / video playlist**, up to 1080p, merging into MP4 when possible
-- **Music track**, **music album**, **music playlist**, with MP3 conversion, embedded metadata/thumbnail, and musician/playlist-index-aware filenames where information is available
+Profiles are server-validated. The editor supports renaming, duplicating, reordering, hiding/deleting and restoring all defaults. The older per-download preset ids remain accepted for previously queued or re-downloaded items. The download form remembers the last profile per user in the browser; the first time a profile is selected it offers to set that profile folder and remembers the choice.
 
-For music downloads, **Filename template (`output`)** and **Artist and title parsing rule (`parse-metadata`)** are separate settings. A typical `parse-metadata` rule is `%(title)s:(?P<artist>.+?) - (?P<title>.+)`; a filename template such as `%(artist)s - %(title)s.%(ext)s` belongs only in `output`. MediaFetch now validates this basic `FROM:TO` distinction and reports an actionable error for previously saved malformed values.
+### YouTube radio and playlist links
 
-On iOS Safari the URL field uses at least 16px text to prevent auto-zoom when it receives focus.
+A `watch?v=…&list=RD…&start_radio=1` link is a generated YouTube radio mix, not a single-video link. MediaFetch strips the radio `list`/`start_radio` parameters and downloads only the selected video. Explicit playlist links or non-radio `list` parameters still follow the profile's playlist setting; select a profile with **Single item only** if you want one video.
 
-Selecting a preset does **not** write to the user's personal yt-dlp settings; the server accepts only bundled preset identifiers, and the preset is retained for re-download. Video/audio metadata quality depends on the source.
+### Existing files as a source
 
-The main form places the target-folder picker below the URL, followed by the optional yt-dlp preset selector and the **Start download** button at the bottom.
+For an already downloaded MP4/MKV/WebM with embedded chapter metadata, choose **Choose existing media file** in the yt-dlp form. MediaFetch uses ffprobe to detect chapters and ffmpeg to extract audio or split video without re-downloading. If the file has no chapters, the profile's whole-file extraction/copy is used. The source file must be locally available to Nextcloud; remote/external storage that cannot provide a local path is rejected.
+
+### Recent downloads and notifications
+
+The Recent Downloads navigation tab lists recent yt-dlp downloads with a count. Completion, partial salvage and failure events produce a Nextcloud notification with a link to the target folder; the open page also receives its normal toast/banner. Recent rows expose the same folder link and URL clipboard as the other download tables.
+
+### Filename placeholders
+
+Profile naming fields accept yt-dlp output placeholders, including `%(title)s`, `%(id)s`, `%(artist)s`, `%(album)s`, `%(uploader)s`, `%(channel)s`, `%(upload_date)s`, `%(release_year)s`, `%(playlist_index)s`, `%(section_number)03d`, `%(section_title)s`, `%(section_start)s`, `%(section_end)s`, `%(resolution)s`, `%(height)s`, `%(width)s` and `%(ext)s`. The profile editor includes a placeholder reference and optional `parse-metadata`/`replace-in-metadata` rules.
+
+For music downloads, **Filename template (`output`)** and **Artist and title parsing rule (`parse-metadata`)** remain separate settings. A typical `parse-metadata` rule is `%(title)s:(?P<artist>.+?) - (?P<title>.+)`; a filename template such as `%(artist)s - %(title)s.%(ext)s` belongs only in `output`.
+
+### Chapter splitting
+
+Chapter splitting is optional and can be enabled in a profile or by adding `split-chapters` in the personal advanced options. Split files are imported into the chosen Nextcloud folder. The source must provide chapter metadata, for example YouTube chapters or timestamped description chapters.
+
+A profile can place chapters in a per-video subfolder and either keep or remove the unsplit original. Music/audio profiles remove the unsplit intermediate by default when chapter files exist. With an empty subfolder the unsplit original is kept because chapter and original files share the same folder. A source with **no chapter metadata** cannot be split; the profile produces one whole audio/video file. Completed files are imported after yt-dlp/ffmpeg finishes, not one at a time. For frame-accurate cuts, also enable `force-keyframes-at-cuts` in the advanced options; this re-encodes around chapter boundaries and is slower.
 
 ### BitTorrent seeding preference
 
@@ -225,7 +244,7 @@ The existing search dropdown lists the bundled providers, including The Pirate B
 
 ## Languages
 
-MediaFetch 2.0 uses the Nextcloud account language in its navigation, download/search controls, administrator settings, personal settings and graphical yt-dlp assistant.
+MediaFetch 2.1 uses the Nextcloud account language in its navigation, download/search controls, administrator settings, personal settings and graphical yt-dlp assistant.
 
 - **English** is the source language and fallback.
 - **Deutsch** is provided through `l10n/de.json` and `l10n/de.js`.
@@ -287,6 +306,20 @@ A wrapper script may exist and be executable while the real binary behind it is 
 Users do not need direct access to the VPN configuration itself.
 
 ## Troubleshooting
+
+### YouTube requires sign-in or cookies
+
+If yt-dlp reports “Sign in to confirm you’re not a bot”, YouTube requires cookies from a signed-in browser session. Export a Netscape-format `cookies.txt`, upload it to Nextcloud Files, then set **Personal Settings → MediaFetch → YouTube cookies file (Nextcloud path)** to that file, for example `/cookies.txt`. The file must be locally readable by Nextcloud. Cookies are per user and are not shared between accounts. MediaFetch passes the resolved local file to yt-dlp as `--cookies`.
+
+### Long downloads and web-server timeouts
+
+MediaFetch runs yt-dlp for the duration of a download. The web server must allow that request to stay open; nginx's default 60-second `fastcgi_read_timeout` can terminate long videos after the transfer has started. Set a suitable timeout for the Nextcloud PHP location, for example:
+
+```nginx
+fastcgi_read_timeout 86400s;
+```
+
+The download row shows **Processing…** after the transfer reaches 100% while ffmpeg extracts audio, splits chapters or imports files; it updates to complete when that work finishes.
 
 ### MediaFetch cannot find aria2 or yt-dlp
 

@@ -7,7 +7,6 @@ use OCA\NCDownloader\Tools\Helper as ToolsHelper;
 class Helper
 {
     public $file = null;
-    protected $pid = 0;
     protected $dbconn;
     protected $tablename;
     protected $user;
@@ -19,6 +18,7 @@ class Helper
     protected $jobToken;
     protected $gids = [];
     protected $fileGids = [];
+    protected $preparingGids = [];
 
     public function __construct()
     {
@@ -38,6 +38,7 @@ class Helper
         $this->jobToken = ToolsHelper::generateGID($url . '|' . microtime(true) . '|' . mt_rand());
         $this->placeholderGid = $this->jobToken;
         $this->gid = $this->placeholderGid;
+        $this->preparingGids = [];
 
         $data = [
             'uid' => $this->user,
@@ -160,6 +161,9 @@ class Helper
     {
         $this->status = $status;
         $gids = $this->gids;
+        if (!$preserveTerminal && $this->placeholderGid) {
+            $gids[] = $this->placeholderGid;
+        }
         if ($gids === [] && $this->placeholderGid) {
             $gids[] = $this->placeholderGid;
         }
@@ -205,9 +209,21 @@ class Helper
         }
     }
 
-    public function setPid($pid)
+    public function updateCurrentPid(int $pid): void
     {
-        $this->pid = $pid;
+        if (!$this->gid) {
+            return;
+        }
+        $row = $this->dbconn->getByGid($this->gid);
+        $extra = [];
+        if ($row && isset($row['data'])) {
+            $decoded = $this->dbconn->getExtra($row['data']);
+            if (is_array($decoded)) {
+                $extra = $decoded;
+            }
+        }
+        $extra['pid'] = $pid;
+        $this->dbconn->setData($this->gid, $this->serializeExtra($extra));
     }
 
     public function run(string $buffer, array $extra)
@@ -268,7 +284,7 @@ class Helper
             $this->gids[] = $this->gid;
         }
 
-        $this->removePlaceholder();
+        $this->removePreparingRows();
     }
 
     private function ensureCurrentItem(array $extra, string $label): void
@@ -295,6 +311,25 @@ class Helper
             $this->gids[] = $this->gid;
         }
 
+        if ($label === 'Preparing download…') {
+            if (!in_array($this->gid, $this->preparingGids, true)) {
+                $this->preparingGids[] = $this->gid;
+            }
+        } else {
+            $this->removePreparingRows();
+        }
+
+        $this->removePlaceholder();
+    }
+
+    private function removePreparingRows(): void
+    {
+        foreach (array_unique($this->preparingGids) as $gid) {
+            if ($gid !== $this->gid) {
+                $this->dbconn->deleteByGid($gid);
+            }
+        }
+        $this->preparingGids = [];
         $this->removePlaceholder();
     }
 

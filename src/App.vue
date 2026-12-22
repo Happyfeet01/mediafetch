@@ -99,10 +99,11 @@ export default {
       const formWrapper = element.closest("form");
       const formData = helper.getData(formWrapper);
       const inputValue = formData["text-input-value"].trim();
+      const sourceValue = (formData.source || '').trim();
       let message;
       let startYtdlPolling = false;
 
-      if (!helper.isURL(inputValue) && !helper.isMagnetURI(inputValue)) {
+      if (!sourceValue && !helper.isURL(inputValue) && !helper.isMagnetURI(inputValue)) {
         helper.error(t(APP_ID, "Invalid URL or magnet link: {value}", { value: inputValue }));
         return;
       }
@@ -110,8 +111,8 @@ export default {
       if (formData.type === "ytdl") {
         // Only an allowlisted profile id is sent. The PHP controller owns the
         // actual yt-dlp arguments; the user's settings remain unchanged.
-        formData.preset = formData["select-value-preset"] || "personal";
-        delete formData["select-value-preset"];
+        formData.profile = formData["select-value-profile"] || "personal";
+        delete formData["select-value-profile"];
         message = helper.t("Download task started!");
         helper.setContentTableType("ytdl-downloads");
         contentTable.getInstance().loading();
@@ -124,7 +125,7 @@ export default {
       if (message) helper.info(message);
 
       const url = formWrapper.getAttribute("action");
-      formData.url = formData["text-input-value"];
+      formData.url = sourceValue ? "" : formData["text-input-value"];
       delete formData["text-input-value"];
 
       helper.httpClient(url)

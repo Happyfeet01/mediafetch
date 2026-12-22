@@ -138,5 +138,28 @@ window.addEventListener('DOMContentLoaded', function () {
     })
 
     eventHandler.add('click', '#app-navigation', '#search-download', helper.showDownload)
+
+    eventHandler.add('click', '#app-navigation', '.mediafetch-recent-link', function (e) {
+        e.preventDefault()
+        const link = e.target.closest('.mediafetch-recent-link')
+        if (!link) return
+        const url = link.getAttribute('data-url') || ''
+        if (!url) return
+        const ytdl = document.querySelector('.ytdl-link')
+        if (ytdl) ytdl.click()
+        window.setTimeout(() => {
+            const input = document.querySelector('#text-input-value')
+            if (input) {
+                input.value = url
+                input.dispatchEvent(new Event('input', { bubbles: true }))
+            }
+            const profile = link.getAttribute('data-profile')
+            const select = document.querySelector('#select-value-profile')
+            if (select && profile) {
+                select.value = profile
+                select.dispatchEvent(new Event('change', { bubbles: true }))
+            }
+        }, 0)
+    })
     delegate('#app-ncdownloader-wrapper', { target: '[data-tippy-content]' })
 })

@@ -504,6 +504,26 @@ class Helper
         return Settings::create($uid);
     }
 
+    public static function getLocalFile(string $path): string
+    {
+        $uid = self::getUID();
+        if (!$uid) {
+            return '';
+        }
+        try {
+            \OC_Util::setupFS($uid);
+            $userFolder = \OC::$server->get(\OCP\Files\IRootFolder::class)->getUserFolder($uid);
+            $node = $userFolder->get(trim($path, '/'));
+            if (!$node instanceof \OCP\Files\File) {
+                return '';
+            }
+            $local = $node->getStorage()->getLocalFile($node->getInternalPath());
+            return $local !== false && is_file($local) ? $local : '';
+        } catch (\Throwable $e) {
+            return '';
+        }
+    }
+
     public static function getYtdlConfig($uid = null): array
     {
         $settings = self::newSettings($uid);
@@ -515,6 +535,13 @@ class Helper
         $proxy = $settings->get("ncd_download_proxy");
         if ($proxy) {
             $config['settings']['proxy'] = $proxy;
+        }
+        $cookies = (string) $settings->get('ncd_yt_cookies', '');
+        if ($cookies !== '') {
+            $localCookies = self::getLocalFile($cookies);
+            if ($localCookies !== '') {
+                $config['cookies'] = $localCookies;
+            }
         }
         return $config;
     }

@@ -2,6 +2,7 @@
 
 namespace OCA\NCDownloader\Controller;
 
+use OCA\NCDownloader\Ytdl\DownloadProfiles;
 use OCA\NCDownloader\Ytdl\MetadataRules;
 
 use OCA\NCDownloader\Db\Settings;
@@ -21,6 +22,7 @@ class SettingsController extends Controller
         'ncd_seed_time',
         'ncd_stop_seeding',
         'ncd_download_proxy',
+        'ncd_yt_cookies',
         'ncd_hide_errors',
     ];
 
@@ -200,6 +202,60 @@ class SettingsController extends Controller
         }
 
         return new JSONResponse($this->settings->save('custom_ytdl_settings', json_encode($data)));
+    }
+
+    /**
+     * @NoAdminRequired
+     */
+    public function getProfiles()
+    {
+        return new JSONResponse(DownloadProfiles::all($this->uid));
+    }
+
+    /**
+     * @NoAdminRequired
+     */
+    public function saveProfiles()
+    {
+        $profiles = $this->request->getParam('profiles');
+        if (is_string($profiles) && $profiles !== '') {
+            $decoded = json_decode($profiles, true);
+            $profiles = is_array($decoded) ? $decoded : null;
+        }
+        if (!is_array($profiles)) {
+            return new JSONResponse(['error' => 'Invalid profiles.'], 400);
+        }
+
+        try {
+            $saved = DownloadProfiles::save($this->uid, $profiles);
+        } catch (\Throwable $e) {
+            return new JSONResponse(['error' => $e->getMessage()], 400);
+        }
+
+        return new JSONResponse(['status' => true, 'profiles' => $saved]);
+    }
+
+    /**
+     * @NoAdminRequired
+     */
+    public function saveProfileTarget()
+    {
+        $id = trim((string) $this->request->getParam('id', ''));
+        $target = DownloadProfiles::normalizeTarget($this->request->getParam('target'));
+        $profiles = DownloadProfiles::all($this->uid);
+        if ($id === '' || !isset($profiles[$id])) {
+            return new JSONResponse(['error' => 'Unknown download profile.', 'status' => false], 400);
+        }
+        if ($target === null) {
+            return new JSONResponse(['error' => 'Invalid download folder.', 'status' => false], 400);
+        }
+        $profiles[$id]['target'] = $target;
+        try {
+            $saved = DownloadProfiles::save($this->uid, array_values($profiles));
+        } catch (\Throwable $e) {
+            return new JSONResponse(['error' => $e->getMessage(), 'status' => false], 400);
+        }
+        return new JSONResponse(['status' => true, 'profiles' => $saved]);
     }
 
     /**

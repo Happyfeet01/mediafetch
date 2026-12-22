@@ -4,6 +4,55 @@ All notable changes to MediaFetch will be documented in this file.
 
 ## [Unreleased]
 
+## [2.1.2]
+
+### Fixed
+
+- Split chapter files now receive their own chapter title and chapter track number from the parent/source chapter list instead of inheriting the parent file's title metadata in all download profiles and existing-file processing; real yt-dlp `[SplitChapters]` destination lines are parsed.
+- Choosing an existing file now emits the selected file's path instead of the current folder, and the hidden source field is only rendered in yt-dlp mode.
+- Existing-file video profiles can split chapters like audio profiles, yt-dlp output-template alternatives and filters (artist fallbacks, year extraction, truncation, zero-padded numbers) render correctly, and uppercase MKV/ffprobe tags resolve case-insensitively.
+- The Recent Downloads counter now applies the same filtering as the Recent tab and shows the same number of entries.
+
+## [2.1.1]
+
+### Added
+
+- One editable **Language** profile replaces the separate Language (video)/Language (audio) profiles; media type is selectable like the other profiles.
+- Deterministic tests for both-mode workspace layout and cleanup, including separate Audio/Video folders and intermediate/full-audio removal.
+- CI and release builds now run the workspace-layout and existing-media planning tests.
+- Added an exhaustive profile/template/metadata fuzz test (4,384 deterministic + 2,500 random cases) to CI and release builds.
+- The download form now defaults to the most recently used profile, offers a folder choice the first time a profile is used, and labels the personal-settings option as advanced.
+
+### Changed
+
+- Removed the duplicate "Open profile settings" button from the download page; keep the single "Configure profiles" action next to the profile selector.
+
+### Fixed
+
+- Existing Nextcloud media now supports the Video + audio mode, including the separate Audio/Video layout.
+- A partially failed yt-dlp job that salvaged completed files is now marked Complete instead of Error.
+
+## [2.1.0]
+
+### Added
+
+- Optional yt-dlp chapter splitting, including one audio file per chapter, with automatic chapter naming, an optional per-video subfolder and an optional unsplit original.
+- Editable download profiles for Music, Movie, Education, Language (video), Language (audio) and Entertainment, with per-profile target folder, quality, format, naming, split, playlist, metadata and subtitle settings.
+- Per-download target-folder selection for yt-dlp downloads.
+- Video profiles can keep both a merged video and a separate audio file, stored together or in configurable Audio/Video subfolders.
+- Profile duplication, ordering, hiding/deletion and restore-default actions.
+- Existing local media as a chapter-aware source using ffprobe/ffmpeg.
+- Nextcloud completion notifications and a Recent downloads sidebar.
+- Expanded filename placeholder reference and per-profile metadata parsing/replacement.
+- YouTube cookies-file support, a Recent Downloads tab with counts, and filtering of thumbnails/non-media workspace files.
+- YouTube radio/watch links no longer expand into the generated 60+ video mix.
+- No-chapter sources keep and import the single whole file instead of removing the only output while yt-dlp is still processing.
+- Removed incremental chapter imports; completed files are now imported after yt-dlp/ffmpeg finishes.
+
+### Fixed
+
+- Import all generated chapter files on Nextcloud 35; the Files API can close the upload stream during `newFile()`.
+
 ## [2.0.5]
 
 - Automate Nextcloud app signing and archive verification before publishing GitHub releases.

@@ -135,18 +135,26 @@ class contentTable {
 
     createActionButton(name: string, path: string, data: string): HTMLElement {
         let button = document.createElement("button");
+        const action = name;
         const iconName = name === 'cancel' ? 'close' : name;
         button.classList.add("icon-" + iconName);
         button.setAttribute("path", path);
         button.setAttribute("data", data || "nodata");
+        let label = name;
         if (name == 'refresh') {
-            name = helper.t('Redownload');
+            label = helper.t('Redownload');
         } else if (name == 'cancel') {
-            name = helper.t('Cancel');
+            label = helper.t('Cancel');
+        } else if (name == 'external') {
+            label = helper.t('Open URL');
+        } else if (name == 'play') {
+            label = helper.t('Use profile');
+        } else if (name == 'delete') {
+            label = helper.t('Delete');
         }
-        button.setAttribute("data-tippy-content", helper.ucfirst(name));
-        button.setAttribute("title", helper.ucfirst(name));
-        button.setAttribute("id", name + "-action-button");
+        button.setAttribute("data-tippy-content", helper.ucfirst(label));
+        button.setAttribute("title", helper.ucfirst(label));
+        button.setAttribute("id", action + "-action-button");
         return button;
     }
 

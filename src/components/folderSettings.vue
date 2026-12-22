@@ -21,6 +21,7 @@ const APP_ID = "mediafetch";
 
 export default {
   name: "folderSettings",
+  emits: ["selected"],
   computed: {
     title() {
       return t(APP_ID, "Set Download Folder");
@@ -37,6 +38,13 @@ export default {
         return;
       }
 
+      if (!this.persist) {
+        element.setAttribute("data-path", path);
+        this.$emit("selected", path);
+        helper.info(t(APP_ID, "Download folder updated to {path}", { path }));
+        return;
+      }
+
       const url = helper.generateUrl("/apps/mediafetch/personal/save");
       helper
         .httpClient(url)
@@ -44,6 +52,7 @@ export default {
         .setHandler((data) => {
           if (data.status) {
             element.setAttribute("data-path", path);
+            this.$emit("selected", path);
             helper.info(t(APP_ID, "Download folder updated to {path}", { path }));
           } else if (data.error) {
             helper.error(data.error);
@@ -78,7 +87,13 @@ export default {
       });
     },
   },
-  props: ["path"],
+  props: {
+    path: String,
+    persist: {
+      type: Boolean,
+      default: true,
+    },
+  },
 };
 </script>
 <style scoped lang="scss">

@@ -6,6 +6,7 @@ $downloadsList = [
     ["name" => "fail", "label" => "Failed Downloads", "id" => "failed-downloads", "path" => "/apps/mediafetch/status/fail"],
     ["name" => "complete", "label" => "Complete Downloads", "id" => "complete-downloads", "path" => "/apps/mediafetch/status/complete"],
     ["name" => "ytdl", "label" => "yt-dlp Downloads", "id" => "ytdl-downloads", "path" => "/apps/mediafetch/ytdl/get"],
+    ["name" => "recent", "label" => "Recent Downloads", "id" => "recent-downloads", "path" => "/apps/mediafetch/ytdl/recent"],
 ];
 ?>
 <div id="app-navigation">
@@ -50,7 +51,7 @@ $downloadsList = [
                 <div class="app-navigation-entry-utils">
                     <ul>
                         <li class="app-navigation-entry-utils-counter" id="<?php print $value['name'] . '-downloads-counter'; ?>">
-                            <div class="number"><?php print($_['counter'][$value['name']]); ?></div>
+                            <div class="number"><?php print($value['name'] === 'recent' ? count($_['recent'] ?? []) : ($_['counter'][$value['name']] ?? 0)); ?></div>
                         </li>
                     </ul>
                 </div>
